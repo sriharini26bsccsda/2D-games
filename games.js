@@ -22,6 +22,7 @@
   let startedAt = performance.now();
   let feedback = null;
   let feedbackUntil = 0;
+  let selectedIndex = -1;
   let gameOver = false;
   let lastFrame = 0;
 
@@ -68,6 +69,7 @@
     };
     startedAt = performance.now();
     feedback = null;
+    selectedIndex = -1;
   }
 
   function randomInt(min, max) {
@@ -95,6 +97,7 @@
   function chooseAnswer(index) {
     if (gameOver || feedback || index < 0 || index >= question.options.length) return;
 
+    selectedIndex = index;
     const correct = question.options[index] === question.answer;
     if (correct) {
       streak += 1;
@@ -229,18 +232,13 @@
 
   function drawAnswers() {
     ANSWERS.forEach((card, index) => {
-      const selectedFeedback = feedback && question.options[index] === question.answer
-        ? "correct"
-        : feedback === "wrong" && question.options[index] !== question.answer
-          ? null
-          : null;
       let fill = "rgba(18, 30, 59, 0.88)";
       let stroke = "rgba(186, 204, 255, 0.26)";
 
-      if (selectedFeedback === "correct") {
+      if (feedback && question.options[index] === question.answer) {
         fill = "#1e8e78";
         stroke = "#82f6cf";
-      } else if (feedback === "wrong" && question.options[index] === question.options[selectedIndex]) {
+      } else if (feedback === "wrong" && index === selectedIndex) {
         fill = "#a5445e";
         stroke = "#ff91a3";
       }
@@ -398,13 +396,6 @@
     );
     chooseAnswer(index);
   });
-
-  let selectedIndex = -1;
-  const originalChooseAnswer = chooseAnswer;
-  chooseAnswer = function chooseAnswerWithFeedback(index) {
-    selectedIndex = index;
-    originalChooseAnswer(index);
-  };
 
   makeQuestion();
   requestAnimationFrame(frame);
