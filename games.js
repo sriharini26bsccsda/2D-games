@@ -133,11 +133,11 @@
 
   function draw(now, delta) {
     drawBackground(now);
+    drawGround(now, delta);
+    drawRunner(now);
     drawHeader(now);
     drawQuestion(now);
     drawAnswers();
-    drawRunner(now);
-    drawGround(now, delta);
 
     if (feedback) drawFeedback();
     if (gameOver) drawGameOver();
@@ -145,17 +145,17 @@
 
   function drawBackground(now) {
     const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-    sky.addColorStop(0, "#18234a");
-    sky.addColorStop(0.58, "#293c6a");
-    sky.addColorStop(1, "#526b8b");
+    sky.addColorStop(0, "#342a78");
+    sky.addColorStop(0.52, "#5263bd");
+    sky.addColorStop(1, "#f19a9e");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-    ctx.fillStyle = "rgba(255, 230, 160, 0.9)";
+    ctx.fillStyle = "rgba(255, 239, 157, 0.95)";
     ctx.beginPath();
     ctx.arc(804, 117, 34, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(255, 230, 160, 0.12)";
+    ctx.fillStyle = "rgba(255, 239, 157, 0.18)";
     ctx.beginPath();
     ctx.arc(804, 117, 51, 0, Math.PI * 2);
     ctx.fill();
@@ -163,7 +163,7 @@
     drawCloud(154 - (now * 0.008) % 1120, 122, 0.9);
     drawCloud(637 - (now * 0.004) % 1120, 183, 0.65);
 
-    ctx.fillStyle = "#344a72";
+    ctx.fillStyle = "#6872c5";
     ctx.beginPath();
     ctx.moveTo(0, 354);
     ctx.lineTo(115, 224);
@@ -178,7 +178,7 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = "#293d63";
+    ctx.fillStyle = "#4b5aa0";
     ctx.beginPath();
     ctx.moveTo(0, 416);
     ctx.lineTo(151, 300);
@@ -191,11 +191,17 @@
     ctx.lineTo(0, 515);
     ctx.closePath();
     ctx.fill();
+
+    drawPlatform(35, 374, 174);
+    drawPlatform(76, 310, 128);
+    drawPlatform(808, 374, 166);
+    drawPlatform(850, 310, 112);
+    drawFinishLine();
   }
 
   function drawCloud(x, y, scale) {
     if (x < -100) x += 1120;
-    ctx.fillStyle = "rgba(210, 224, 255, 0.2)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
     ctx.beginPath();
     ctx.ellipse(x, y, 34 * scale, 12 * scale, 0, 0, Math.PI * 2);
     ctx.ellipse(x - 19 * scale, y + 1, 17 * scale, 10 * scale, 0, 0, Math.PI * 2);
@@ -203,10 +209,43 @@
     ctx.fill();
   }
 
+  function drawPlatform(x, y, width) {
+    ctx.fillStyle = "rgba(29, 34, 87, 0.22)";
+    roundedRect(x + 5, y + 15, width, 18, 9, "rgba(29, 34, 87, 0.22)");
+    roundedRect(x, y + 7, width, 18, 8, "#7651c8");
+    roundedRect(x, y, width, 12, 6, "#62e2b0");
+    ctx.fillStyle = "#a5f4ce";
+    roundedRect(x + 13, y + 2, Math.max(20, width * 0.32), 3, 2, "#a5f4ce");
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    ctx.beginPath();
+    ctx.arc(x + width - 18, y + 7, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawFinishLine() {
+    ctx.strokeStyle = "#fff4d5";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(955, 266);
+    ctx.lineTo(955, GROUND_Y);
+    ctx.stroke();
+    roundedRect(952, 258, 8, 10, 4, "#fff4d5");
+
+    const flagX = 960;
+    const flagY = 270;
+    const cell = 10;
+    for (let row = 0; row < 3; row += 1) {
+      for (let col = 0; col < 4; col += 1) {
+        ctx.fillStyle = (row + col) % 2 === 0 ? "#fff4d5" : "#f05b88";
+        ctx.fillRect(flagX + col * cell, flagY + row * cell, cell, cell);
+      }
+    }
+  }
+
   function drawHeader(now) {
     roundedRect(28, 24, 944, 68, 18, "rgba(13, 20, 45, 0.72)");
     drawText("MATH SPRINT", 54, 53, 16, "#9db4ff", "left", 800);
-    drawText("LEVEL 3", 54, 74, 12, "#dce6ff", "left", 700);
+    drawText("LEVEL 3", 54, 74, 15, "#ffe18a", "left", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
     drawText(`ROUND  ${questionNumber}`, 784, 54, 13, "#c8d5fa", "center", 700);
 
@@ -297,16 +336,31 @@
   }
 
   function drawGround(now, delta) {
-    ctx.fillStyle = "#1c294a";
+    ctx.fillStyle = "#493778";
     ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
-    ctx.fillStyle = "#70dfbd";
-    ctx.fillRect(0, GROUND_Y, WIDTH, 5);
-    ctx.fillStyle = "rgba(144, 172, 221, 0.23)";
+    const groundAreas = [
+      { x: 0, width: 238 },
+      { x: 263, width: 245 },
+      { x: 534, width: 244 },
+      { x: 804, width: 196 }
+    ];
+    groundAreas.forEach((area) => {
+      roundedRect(area.x, GROUND_Y, area.width, HEIGHT - GROUND_Y, 8, "#55408b");
+      roundedRect(area.x, GROUND_Y, area.width, 7, 4, "#62e2b0");
+      ctx.fillStyle = "rgba(189, 174, 255, 0.3)";
+      ctx.fillRect(area.x + 12, GROUND_Y + 18, area.width - 24, 3);
+    });
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.38)";
     const offset = (now * 0.16) % 80;
-    for (let x = -offset; x < WIDTH; x += 80) {
-      ctx.fillRect(x, GROUND_Y + 27, 35, 3);
-      ctx.fillRect(x + 25, GROUND_Y + 49, 18, 3);
-    }
+    groundAreas.forEach((area) => {
+      for (let x = area.x - offset; x < area.x + area.width; x += 80) {
+        if (x >= area.x && x + 35 <= area.x + area.width) {
+          ctx.fillRect(x, GROUND_Y + 38, 35, 3);
+          ctx.fillRect(x + 25, GROUND_Y + 58, 18, 3);
+        }
+      }
+    });
   }
 
   function drawFeedback() {
