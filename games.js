@@ -96,7 +96,8 @@
     vy: 0,
     onGround: true,
     platform: null,
-    extraJumpAvailable: false
+    extraJumpAvailable: false,
+    landedAt: 0
   };
 
   function makeQuestion() {
@@ -233,6 +234,7 @@
     player.onGround = true;
     player.platform = null;
     player.extraJumpAvailable = false;
+    player.landedAt = 0;
     inputKeys.clear();
   }
 
@@ -453,6 +455,7 @@
   function updatePlayer(now, delta) {
     if (gameOver || activeZone) return;
 
+    const wasOnGround = player.onGround;
     if (player.platform) {
       if (player.platform.reappearAt !== null) {
         player.platform = null;
@@ -502,6 +505,7 @@
         player.onGround = true;
         player.platform = landingPlatform;
         player.extraJumpAvailable = now < extraJumpUntil;
+        if (!wasOnGround) player.landedAt = now;
         if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
           landingPlatform.disappearAt = now + platformWarningDuration();
         }
@@ -963,10 +967,17 @@
     });
   }
 
+  function playerAnimationState(now) {
+    if (!player.onGround) return player.vy < 0 ? "jumping" : "falling";
+    if (player.landedAt > 0 && now - player.landedAt < 180) return "landing";
+    return player.vx !== 0 ? "running" : "idle";
+  }
+
   function drawRunner(now) {
+    const state = playerAnimationState(now);
     const x = player.x + player.width / 2;
-    const gait = player.onGround && player.vx !== 0 ? Math.sin(now / 75) * 5 : 0;
-    const idleBob = player.onGround && player.vx === 0 ? Math.sin(now / 250) * 1.5 : 0;
+    const gait = state === "running" ? Math.sin(now / 75) * 5 : 0;
+    const idleBob = state === "idle" ? Math.sin(now / 250) * 1.5 : 0;
     const y = player.y + idleBob;
 
     ctx.fillStyle = "rgba(13, 20, 45, 0.25)";
@@ -992,19 +1003,81 @@
       ctx.stroke();
     }
 
+    const landingProgress = Math.min(1, (now - player.landedAt) / 180);
+    const squash = state === "landing" ? Math.sin(Math.PI * landingProgress) * 0.14 : 0;
+    ctx.save();
+    if (squash > 0) {
+      ctx.translate(x, player.y + player.height);
+      ctx.scale(1 + squash, 1 - squash);
+      ctx.translate(-x, -(player.y + player.height));
+    }
+
     ctx.strokeStyle = "#f3bb84";
-    ctx.lineWidth = 9;
+    ctx.lineWidth = 7;
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(x + 5, y + 40);
-    ctx.lineTo(x + gait, y + 57);
-    ctx.lineTo(x - 10 + gait, y + 67);
-    ctx.moveTo(x + 8, y + 42);
-    ctx.lineTo(x + 9 - gait, y + 57);
-    ctx.lineTo(x + 7 - gait, y + 67);
+    if (state === "jumping") {
+      ctx.moveTo(x - 5, y + 24);
+      ctx.lineTo(x - 15, y + 10);
+      ctx.moveTo(x + 15, y + 24);
+      ctx.lineTo(x + 26, y + 10);
+    } else if (state === "falling") {
+      ctx.moveTo(x - 5, y + 24);
+      ctx.lineTo(x - 20, y + 35);
+      ctx.moveTo(x + 15, y + 24);
+      ctx.lineTo(x + 30, y + 35);
+    } else {
+      const armSwing = state === "running" ? Math.sin(now / 75 + Math.PI) * 6 : 0;
+      ctx.moveTo(x - 5, y + 24);
+      ctx.lineTo(x - 13 - armSwing, y + 35);
+      ctx.moveTo(x + 15, y + 24);
+      ctx.lineTo(x + 24 + armSwing, y + 35);
+    }
     ctx.stroke();
 
-    ctx.fillStyle = "#72e0c1";
+    let leftKneeX = x + gait;
+    let leftKneeY = y + 57;
+    let leftFootX = x - 10 + gait;
+    let leftFootY = y + 67;
+    let rightKneeX = x + 9 - gait;
+    let rightKneeY = y + 57;
+    let rightFootX = x + 7 - gait;
+    let rightFootY = y + 67;
+
+    if (state === "jumping") {
+      leftKneeX = x - 5;
+      leftKneeY = y + 53;
+      leftFootX = x - 14;
+      leftFootY = y + 59;
+      rightKneeX = x + 14;
+      rightKneeY = y + 53;
+      rightFootX = x + 23;
+      rightFootY = y + 59;
+    } else if (state === "falling") {
+      leftKneeX = x - 4;
+      leftKneeY = y + 57;
+      leftFootX = x - 16;
+      leftFootY = y + 69;
+      rightKneeX = x + 14;
+      rightKneeY = y + 57;
+      rightFootX = x + 26;
+      rightFootY = y + 69;
+    } else if (state === "landing") {
+      leftKneeY = y + 53;
+      leftFootY = y + 63;
+      rightKneeY = y + 53;
+      rightFootY = y + 63;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y + 40);
+    ctx.lineTo(leftKneeX, leftKneeY);
+    ctx.lineTo(leftFootX, leftFootY);
+    ctx.moveTo(x + 8, y + 42);
+    ctx.lineTo(rightKneeX, rightKneeY);
+    ctx.lineTo(rightFootX, rightFootY);
+    ctx.stroke();
+
     roundedRect(x - 10, y + 14, 30, 34, 10, "#72e0c1");
     ctx.fillStyle = "#ffcf9c";
     ctx.beginPath();
@@ -1017,11 +1090,10 @@
     ctx.lineTo(x - 11, y + 7);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#283253";
     ctx.beginPath();
     ctx.arc(x + 10, y + 5, 1.8, 0, Math.PI * 2);
     ctx.fill();
-
+    ctx.restore();
   }
 
   function drawGround(now, delta) {
