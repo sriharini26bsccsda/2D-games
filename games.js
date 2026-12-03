@@ -27,6 +27,10 @@
     { x: 534, width: 244, trim: "#ffd166" },
     { x: 804, width: 196, trim: "#ff7eb6" }
   ];
+  const OBSTACLES = [
+    { axis: "y", x: 216, y: 252, width: 26, height: 22, min: 252, max: 344, speed: 0.0018, phase: 0 },
+    { axis: "x", x: 680, y: 364, width: 30, height: 22, min: 680, max: 744, speed: 0.0015, phase: 1.2 }
+  ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -42,6 +46,7 @@
   let startedAt = performance.now();
   let feedback = null;
   let feedbackUntil = 0;
+  let obstacleHitUntil = 0;
   let selectedIndex = -1;
   let gameOver = false;
   let lastFrame = 0;
@@ -121,6 +126,7 @@
     questionNumber = 1;
     gameOver = false;
     feedback = null;
+    obstacleHitUntil = 0;
     resetPlayer();
     makeQuestion();
   }
@@ -153,6 +159,7 @@
 
   function update(now, delta) {
     updatePlayer(delta);
+    if (!gameOver) checkObstacleCollisions(now);
 
     if (!gameOver && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
       lives -= 1;
@@ -171,6 +178,33 @@
     }
 
     draw(now, delta);
+  }
+
+  function obstaclePosition(obstacle, now) {
+    const progress = (Math.sin(now * obstacle.speed + obstacle.phase) + 1) / 2;
+    const position = obstacle.min + (obstacle.max - obstacle.min) * progress;
+    return {
+      x: obstacle.axis === "x" ? position : obstacle.x,
+      y: obstacle.axis === "y" ? position : obstacle.y
+    };
+  }
+
+  function checkObstacleCollisions(now) {
+    const hit = OBSTACLES.some((obstacle) => {
+      const position = obstaclePosition(obstacle, now);
+      return player.x < position.x + obstacle.width &&
+        player.x + player.width > position.x &&
+        player.y < position.y + obstacle.height &&
+        player.y + player.height > position.y;
+    });
+
+    if (!hit) return;
+
+    lives = Math.max(0, lives - 1);
+    streak = 0;
+    obstacleHitUntil = now + 1000;
+    resetPlayer();
+    if (lives === 0) gameOver = true;
   }
 
   function updatePlayer(delta) {
@@ -217,6 +251,9 @@
     drawGround(now, delta);
     drawRunner(now);
     drawHeader(now);
+    if (now < obstacleHitUntil) {
+      drawText("WATCH OUT! -1 LIFE", 500, 130, 13, "#ffd166", "center", 800);
+    }
     drawQuestion(now);
     drawAnswers();
 
@@ -285,7 +322,43 @@
     drawCollectible(875, 282, "#ffe18a", now + 450);
     drawCollectible(812, 212, "#8be4ff", now + 1300);
 
+    drawMovingObstacles(now);
     drawFinishLine(now);
+  }
+
+  function drawMovingObstacles(now) {
+    OBSTACLES.forEach((obstacle) => {
+      const { x, y } = obstaclePosition(obstacle, now);
+      const bob = Math.sin(now * 0.008 + obstacle.phase) * 1.5;
+      const spriteY = y + bob;
+      const centerX = x + obstacle.width / 2;
+
+      ctx.fillStyle = "rgba(255, 112, 133, 0.2)";
+      ctx.beginPath();
+      ctx.arc(centerX, spriteY + obstacle.height / 2, obstacle.width * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.moveTo(centerX, spriteY - 18);
+      ctx.lineTo(centerX - 8, spriteY - 6);
+      ctx.lineTo(centerX + 8, spriteY - 6);
+      ctx.closePath();
+      ctx.fill();
+      drawText("!", centerX, spriteY - 10, 9, "#35295e", "center", 900);
+
+      roundedRect(x, spriteY + 3, obstacle.width, obstacle.height - 3, 9, "#f05b88");
+      ctx.fillStyle = "#fff4d5";
+      ctx.beginPath();
+      ctx.arc(x + obstacle.width * 0.36, spriteY + 11, 2, 0, Math.PI * 2);
+      ctx.arc(x + obstacle.width * 0.66, spriteY + 11, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#562b65";
+      ctx.beginPath();
+      ctx.arc(x + obstacle.width * 0.36, spriteY + 11, 1, 0, Math.PI * 2);
+      ctx.arc(x + obstacle.width * 0.66, spriteY + 11, 1, 0, Math.PI * 2);
+      ctx.fill();
+    });
   }
 
   function drawStars(now) {
