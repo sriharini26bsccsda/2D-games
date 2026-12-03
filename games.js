@@ -6,6 +6,8 @@
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
+  const LEVEL_TIME_SECONDS = 120;
+  const FINISH_X = 950;
   const GROUND_Y = 515;
   const PLATFORM_WARNING_MS = 1200;
   const PLATFORM_REAPPEAR_MS = 1800;
@@ -52,12 +54,15 @@
   let questionNumber = 1;
   let question;
   let startedAt = performance.now();
+  let levelStartedAt = performance.now();
   let feedback = null;
   let feedbackUntil = 0;
   let activeZone = null;
   let obstacleHitUntil = 0;
   let selectedIndex = -1;
   let gameOver = false;
+  let levelFailed = false;
+  let levelWon = false;
   let lastFrame = 0;
   const inputKeys = new Set();
   const player = {
@@ -152,6 +157,9 @@
     streak = 0;
     questionNumber = 1;
     gameOver = false;
+    levelFailed = false;
+    levelWon = false;
+    levelStartedAt = performance.now();
     feedback = null;
     activeZone = null;
     obstacleHitUntil = 0;
@@ -202,10 +210,26 @@
   }
 
   function update(now, delta) {
+    if (!gameOver && now - levelStartedAt >= LEVEL_TIME_SECONDS * 1000) {
+      gameOver = true;
+      levelFailed = true;
+      activeZone = null;
+      feedback = null;
+      inputKeys.clear();
+    }
+
     updatePlatforms(now);
     updatePlayer(now, delta);
     updateChallengeZones();
     if (!gameOver && !activeZone) checkObstacleCollisions(now);
+
+    if (!gameOver && !activeZone &&
+      player.x + player.width >= FINISH_X &&
+      player.y + player.height >= GROUND_Y - 10) {
+      gameOver = true;
+      levelWon = true;
+      inputKeys.clear();
+    }
 
     if (!gameOver && activeZone && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
       lives -= 1;
@@ -248,6 +272,8 @@
   }
 
   function updateChallengeZones() {
+    if (gameOver) return;
+
     let enteredZone = null;
     CHALLENGE_ZONES.forEach((zone) => {
       const overlaps = player.x < zone.x + zone.width &&
@@ -627,7 +653,7 @@
   }
 
   function drawFinishLine(now) {
-    const poleX = 950;
+    const poleX = FINISH_X;
     roundedRect(poleX - 14, GROUND_Y - 8, 28, 10, 4, "#ffd166");
     ctx.strokeStyle = "#fff4d5";
     ctx.lineWidth = 5;
@@ -669,6 +695,11 @@
     roundedRectStroke(52, 60, 82, 22, 11);
     drawText("LEVEL 3", 93, 71, 12, "#ffe18a", "center", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
+    const elapsed = now - levelStartedAt;
+    const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
+    const levelRemaining = Math.max(0, 1 - elapsed / (LEVEL_TIME_SECONDS * 1000));
+    const clockText = `TIME  ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+    drawText(clockText, 681, 64, 15, secondsLeft <= 20 ? "#ff8795" : "#ffe18a", "center", 800);
     drawText(`ROUND  ${questionNumber}`, 784, 54, 13, "#c8d5fa", "center", 700);
 
     for (let i = 0; i < 3; i += 1) {
@@ -676,10 +707,13 @@
       drawHeart(890 + i * 24, 56, alive ? "#ff7085" : "rgba(255,255,255,0.2)");
     }
 
+    roundedRect(54, 101, 892, 7, 4, "rgba(13, 20, 45, 0.5)");
+    roundedRect(54, 101, 892 * levelRemaining, 7, 4, levelRemaining < 0.2 ? "#ff7085" : "#71e5c1");
+
     if (activeZone) {
-      const remaining = Math.max(0, 1 - (now - startedAt) / (ROUND_SECONDS * 1000));
-      roundedRect(54, 101, 892, 7, 4, "rgba(13, 20, 45, 0.5)");
-      roundedRect(54, 101, 892 * remaining, 7, 4, remaining < 0.25 ? "#ff7085" : "#71e5c1");
+      const questionRemaining = Math.max(0, 1 - (now - startedAt) / (ROUND_SECONDS * 1000));
+      roundedRect(54, 113, 892, 5, 3, "rgba(13, 20, 45, 0.5)");
+      roundedRect(54, 113, 892 * questionRemaining, 5, 3, questionRemaining < 0.25 ? "#ff9baa" : "#9bc5ff");
     }
   }
 
@@ -807,9 +841,14 @@
     ctx.fillStyle = "rgba(9, 14, 31, 0.72)";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     roundedRect(292, 186, 416, 222, 24, "#202c50");
-    drawText("SPRINT OVER", 500, 252, 17, "#9db4ff", "center", 800);
-    drawText(`Final score: ${score}`, 500, 305, 32, "#ffffff", "center", 800);
-    drawText("Press ENTER or click to run it back", 500, 353, 14, "#d3ddf8", "center", 500);
+    drawText(levelFailed ? "LEVEL FAILED" : levelWon ? "COURSE COMPLETE!" : "SPRINT OVER", 500, 252, 17, "#9db4ff", "center", 800);
+    if (levelFailed) {
+      drawText("Time ran out before you reached the finish.", 500, 290, 13, "#d3ddf8", "center", 500);
+      drawText(`Final score: ${score}`, 500, 328, 25, "#ffffff", "center", 800);
+    } else {
+      drawText(`Final score: ${score}`, 500, 305, 32, "#ffffff", "center", 800);
+    }
+    drawText("Press ENTER or click to run it back", 500, 371, 14, "#d3ddf8", "center", 500);
   }
 
   function drawHeart(x, y, color) {
