@@ -37,9 +37,9 @@
   const ROUND_SECONDS = 18;
   const LEVEL_TIME_SECONDS = 120;
   const LEVEL_SETTINGS = {
-    1: { title: "Beginner", timeLimit: 180, roundTime: 30 },
-    2: { title: "Intermediate", timeLimit: 150, roundTime: 24 },
-    3: { title: "Advanced", timeLimit: LEVEL_TIME_SECONDS, roundTime: ROUND_SECONDS }
+    1: { timeLimit: null, roundTime: null },
+    2: { timeLimit: 150, roundTime: 24 },
+    3: { timeLimit: LEVEL_TIME_SECONDS, roundTime: ROUND_SECONDS }
   };
   const POWERUP_DURATION_MS = 8000;
   const FINISH_X = 950;
@@ -61,6 +61,7 @@
     { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "y", pattern: "sine", min: 272, max: 320, speed: 0.0008, phase: -Math.PI / 2, locked: true, unlocked: false, lockSymbol: "×", unlockAt: 0 },
     { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null, locked: true, unlocked: false, lockSymbol: "÷", unlockAt: 0 }
   ];
+  const PLATFORM_START_POSITIONS = PLATFORMS.map(({ x, y }) => ({ x, y }));
   const GROUND_AREAS = [
     { x: 0, width: 238, trim: "#62e2b0" },
     { x: 263, width: 245, trim: "#64d8ff" },
@@ -479,6 +480,14 @@
     }
 
     selectedLevel = level;
+    if (level === 1) {
+      PLATFORMS.forEach((platform, index) => {
+        platform.x = PLATFORM_START_POSITIONS[index].x;
+        platform.y = PLATFORM_START_POSITIONS[index].y;
+        platform.previousX = platform.x;
+        platform.previousY = platform.y;
+      });
+    }
     inLevelSelection = false;
     hud.levelSelect.hidden = true;
     hud.gameScreen.hidden = false;
@@ -541,7 +550,9 @@
 
   function update(now, delta) {
     const levelSettings = LEVEL_SETTINGS[selectedLevel];
-    if (!gameOver && now - levelStartedAt >= levelSettings.timeLimit * 1000) {
+    if (levelSettings.timeLimit !== null &&
+      !gameOver &&
+      now - levelStartedAt >= levelSettings.timeLimit * 1000) {
       gameOver = true;
       failureReason = "time";
       gameEndedAt = now;
@@ -574,7 +585,10 @@
       triggerScreenFlash(now, "#fff1a8", 0.28, 380);
     }
 
-    if (!gameOver && activeZone && !feedback &&
+    if (levelSettings.roundTime !== null &&
+      !gameOver &&
+      activeZone &&
+      !feedback &&
       (now - startedAt) / 1000 >= levelSettings.roundTime) {
       lives -= 1;
       streak = 0;
@@ -638,7 +652,9 @@
   function syncHud(now) {
     const levelSettings = LEVEL_SETTINGS[selectedLevel];
     const elapsed = Math.max(0, (gameOver ? gameEndedAt : now) - levelStartedAt);
-    const secondsLeft = Math.max(0, Math.ceil(levelSettings.timeLimit - elapsed / 1000));
+    const secondsLeft = levelSettings.timeLimit === null
+      ? null
+      : Math.max(0, Math.ceil(levelSettings.timeLimit - elapsed / 1000));
     const progress = Math.round(difficultyProgress * 100);
     const coinsCollected = COLLECTIBLES.filter((collectible) =>
       collectible.type === "coin" && collectible.collected
@@ -649,7 +665,11 @@
       : activeZone && question ? question.text : "Find a glowing Math Zone to reveal a question.";
 
     setHudText(hud.score, String(score));
-    setHudText(hud.timer, `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`);
+    setHudText(
+      hud.timer,
+      secondsLeft === null ? "∞" : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`
+    );
+    setHudAttribute(hud.timer, "aria-label", secondsLeft === null ? "No time limit" : `Time remaining: ${hud.timer.textContent}`);
     setHudText(hud.lives, lifeIcons);
     setHudAttribute(hud.lives, "aria-label", `${Math.max(0, lives)} ${lives === 1 ? "life" : "lives"} remaining`);
     setHudText(hud.coins, `${coinsCollected} / ${TOTAL_COINS}`);
@@ -657,7 +677,7 @@
     setHudText(hud.endLevelBadge, `LEVEL 0${selectedLevel}`);
     setHudText(hud.round, activeZone ? `Round ${questionNumber} · solve to unlock` : "Next math challenge");
     setHudText(hud.question, questionText);
-    hud.timer.classList.toggle("is-warning", secondsLeft <= 20);
+    hud.timer.classList.toggle("is-warning", secondsLeft !== null && secondsLeft <= 20);
     setHudAttribute(hud.progress, "aria-valuenow", String(progress));
     if (hud.progressFill.style.width !== `${progress}%`) hud.progressFill.style.width = `${progress}%`;
     setHudText(hud.progressLabel, `${progress}%`);
@@ -700,13 +720,16 @@
     PLATFORMS.forEach((platform) => {
       platform.previousX = platform.x;
       platform.previousY = platform.y;
-      if (platform.axis) {
+      if (selectedLevel !== 1 && platform.axis) {
         const position = obstaclePosition(platform, now, 1 + difficultyProgress * 0.4);
         platform.x = position.x;
         platform.y = position.y;
       }
 
-      if (platform.disappearAt !== null && now >= platform.disappearAt) {
+      if (selectedLevel === 1) {
+        platform.disappearAt = null;
+        platform.reappearAt = null;
+      } else if (platform.disappearAt !== null && now >= platform.disappearAt) {
         platform.disappearAt = null;
         platform.reappearAt = now + platformReappearDelay();
       } else if (platform.reappearAt !== null && now >= platform.reappearAt) {
@@ -761,6 +784,8 @@
   }
 
   function obstaclePosition(obstacle, now, speedMultiplier) {
+    if (selectedLevel === 1) return { x: obstacle.x, y: obstacle.y };
+
     const phase = now * obstacle.speed * speedMultiplier + obstacle.phase;
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     const progress = obstacle.pattern === "patrol"
@@ -916,7 +941,10 @@
           player.landedAt = now;
           spawnParticles(player.x + player.width / 2, player.y + player.height, "#cbbcf7", 6);
         }
-        if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
+        if (selectedLevel !== 1 &&
+          landingPlatform &&
+          landingPlatform.fragile &&
+          landingPlatform.disappearAt === null) {
           landingPlatform.disappearAt = now + platformWarningDuration();
         }
       }
@@ -1025,7 +1053,7 @@
   function drawMovingObstacles(now) {
     OBSTACLES.forEach((obstacle) => {
       const { x, y } = obstaclePosition(obstacle, now, 1 + difficultyProgress * 0.7);
-      const bob = Math.sin(now * 0.008 + obstacle.phase) * 1.5;
+      const bob = selectedLevel === 1 ? 0 : Math.sin(now * 0.008 + obstacle.phase) * 1.5;
       const spriteY = y + bob;
       const centerX = x + obstacle.width / 2;
 
@@ -1333,10 +1361,16 @@
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
     const elapsed = (gameOver ? gameEndedAt : now) - levelStartedAt;
     const levelTimeLimit = LEVEL_SETTINGS[selectedLevel].timeLimit;
-    const secondsLeft = Math.max(0, Math.ceil(levelTimeLimit - elapsed / 1000));
-    const levelRemaining = Math.max(0, 1 - elapsed / (levelTimeLimit * 1000));
-    const clockText = `TIME  ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
-    drawText(clockText, 681, 64, 15, secondsLeft <= 20 ? "#ff8795" : "#ffe18a", "center", 800);
+    const secondsLeft = levelTimeLimit === null
+      ? null
+      : Math.max(0, Math.ceil(levelTimeLimit - elapsed / 1000));
+    const levelRemaining = secondsLeft === null
+      ? Math.max(0, Math.min(1, (player.x - PLAYER_START_X) / (FINISH_X - PLAYER_START_X)))
+      : Math.max(0, 1 - elapsed / (levelTimeLimit * 1000));
+    const clockText = secondsLeft === null
+      ? "TIME  ∞"
+      : `TIME  ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
+    drawText(clockText, 681, 64, 15, secondsLeft !== null && secondsLeft <= 20 ? "#ff8795" : "#ffe18a", "center", 800);
     drawText(`ROUND  ${questionNumber}`, 784, 54, 13, "#c8d5fa", "center", 700);
 
     for (let i = 0; i < 3; i += 1) {
@@ -1345,9 +1379,16 @@
     }
 
     roundedRect(54, 101, 892, 7, 4, "rgba(13, 20, 45, 0.5)");
-    roundedRect(54, 101, 892 * levelRemaining, 7, 4, levelRemaining < 0.2 ? "#ff7085" : "#71e5c1");
+    roundedRect(
+      54,
+      101,
+      892 * levelRemaining,
+      7,
+      4,
+      secondsLeft !== null && levelRemaining < 0.2 ? "#ff7085" : "#71e5c1"
+    );
 
-    if (activeZone) {
+    if (activeZone && LEVEL_SETTINGS[selectedLevel].roundTime !== null) {
       const questionRemaining = Math.max(
         0,
         1 - (now - startedAt) / (LEVEL_SETTINGS[selectedLevel].roundTime * 1000)
