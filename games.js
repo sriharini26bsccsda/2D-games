@@ -435,12 +435,16 @@
   }
 
   function drawQuestion(now) {
-    drawText("SOLVE TO KEEP YOUR STREAK ALIVE", 500, 168, 13, "#b9c9f3", "center", 700);
-    drawText(question.text, 500, 258, 76, "#ffffff", "center", 800);
-    drawText("Pick the right answer", 500, 300, 15, "#d3ddf8", "center", 500);
+    roundedRect(330, 176, 340, 170, 20, "rgba(19, 27, 57, 0.72)");
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(186, 204, 255, 0.3)";
+    roundedRectStroke(330, 176, 340, 170, 20);
+    drawText("MATH CHALLENGE", 500, 202, 13, "#b9c9f3", "center", 800);
+    drawText(question.text, 500, 255, 68, "#ffffff", "center", 800);
+    drawText("Pick the right answer", 500, 299, 15, "#d3ddf8", "center", 500);
 
     if (streak > 1) {
-      drawText(`${streak} IN A ROW!`, 500, 337, 13, "#ffe18a", "center", 800);
+      drawText(`${streak} IN A ROW!`, 500, 326, 13, "#ffe18a", "center", 800);
     }
   }
 
