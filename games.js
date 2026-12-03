@@ -28,8 +28,9 @@
     { x: 804, width: 196, trim: "#ff7eb6" }
   ];
   const OBSTACLES = [
-    { axis: "y", x: 216, y: 252, width: 26, height: 22, min: 252, max: 344, speed: 0.0018, phase: 0 },
-    { axis: "x", x: 680, y: 364, width: 30, height: 22, min: 680, max: 744, speed: 0.0015, phase: 1.2 }
+    { axis: "y", pattern: "sine", x: 216, y: 252, width: 26, height: 22, min: 252, max: 344, speed: 0.0013, phase: 0 },
+    { axis: "x", pattern: "patrol", x: 500, y: 363, width: 26, height: 22, min: 494, max: 520, speed: 0.0034, phase: 0.7 },
+    { axis: "x", pattern: "sine", x: 680, y: 364, width: 30, height: 22, min: 680, max: 744, speed: 0.002, phase: 1.2 }
   ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
@@ -181,7 +182,11 @@
   }
 
   function obstaclePosition(obstacle, now) {
-    const progress = (Math.sin(now * obstacle.speed + obstacle.phase) + 1) / 2;
+    const phase = now * obstacle.speed + obstacle.phase;
+    const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
+    const progress = obstacle.pattern === "patrol"
+      ? cycle < 0.5 ? cycle * 2 : (1 - cycle) * 2
+      : (Math.sin(phase) + 1) / 2;
     const position = obstacle.min + (obstacle.max - obstacle.min) * progress;
     return {
       x: obstacle.axis === "x" ? position : obstacle.x,
