@@ -59,6 +59,7 @@
   let feedbackUntil = 0;
   let activeZone = null;
   let obstacleHitUntil = 0;
+  let respawnMessage = "WATCH OUT! -1 LIFE";
   let selectedIndex = -1;
   let gameOver = false;
   let levelFailed = false;
@@ -321,9 +322,14 @@
 
     if (!hit) return;
 
+    loseLifeAndRespawn(now, "WATCH OUT! -1 LIFE");
+  }
+
+  function loseLifeAndRespawn(now, message) {
     lives = Math.max(0, lives - 1);
     streak = 0;
     obstacleHitUntil = now + 1000;
+    respawnMessage = message;
     resetPlayer();
     if (lives === 0) gameOver = true;
   }
@@ -385,7 +391,7 @@
       }
     }
 
-    if (player.y >= HEIGHT - player.height) resetPlayer();
+    if (player.y >= GROUND_Y) loseLifeAndRespawn(now, "PIT! -1 LIFE");
   }
 
   function draw(now, delta) {
@@ -395,7 +401,7 @@
     drawRunner(now);
     drawHeader(now);
     if (now < obstacleHitUntil) {
-      drawText("WATCH OUT! -1 LIFE", 500, 130, 13, "#ffd166", "center", 800);
+      drawText(respawnMessage, 500, 130, 13, "#ffd166", "center", 800);
     }
     if (activeZone) {
       drawQuestion(now);
