@@ -25,6 +25,7 @@
     endCoins: document.querySelector("#end-coins"),
     endTime: document.querySelector("#end-time"),
     playAgain: document.querySelector("#play-again"),
+    nextLevel: document.querySelector("#next-level"),
     chooseLevel: document.querySelector("#choose-level"),
     levelMenu: document.querySelector("#level-menu"),
     pause: document.querySelector("#pause-game"),
@@ -36,11 +37,6 @@
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
   const LEVEL_TIME_SECONDS = 120;
-  const LEVEL_SETTINGS = {
-    1: { timeLimit: null, roundTime: null },
-    2: { timeLimit: 150, roundTime: 24 },
-    3: { timeLimit: LEVEL_TIME_SECONDS, roundTime: ROUND_SECONDS }
-  };
   const POWERUP_DURATION_MS = 8000;
   const FINISH_X = 950;
   const GROUND_Y = 515;
@@ -61,7 +57,47 @@
     { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "y", pattern: "sine", min: 272, max: 320, speed: 0.0008, phase: -Math.PI / 2, locked: true, unlocked: false, lockSymbol: "×", unlockAt: 0 },
     { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null, locked: true, unlocked: false, lockSymbol: "÷", unlockAt: 0 }
   ];
-  const PLATFORM_START_POSITIONS = PLATFORMS.map(({ x, y }) => ({ x, y }));
+  const LEVEL_CONFIGS = {
+    1: {
+      title: "Beginner",
+      arithmetic: "basic",
+      platformLayout: [
+        { x: 26, y: 390 }, { x: 74, y: 326 }, { x: 28, y: 258 },
+        { x: 786, y: 382 }, { x: 816, y: 312 }, { x: 760, y: 242 }
+      ],
+      platforms: { moving: false, disappearing: false },
+      obstacles: { moving: false },
+      timers: { levelSeconds: null, questionSeconds: null },
+      lives: 3,
+      rewards: { answer: 5, coin: 5, star: 20 }
+    },
+    2: {
+      title: "Intermediate",
+      arithmetic: "intermediate",
+      platformLayout: [
+        { x: 34, y: 382 }, { x: 74, y: 314 }, { x: 28, y: 246 },
+        { x: 786, y: 376 }, { x: 816, y: 306 }, { x: 760, y: 236 }
+      ],
+      platforms: { moving: true, disappearing: true },
+      obstacles: { moving: true },
+      timers: { levelSeconds: 150, questionSeconds: 24 },
+      lives: 3,
+      rewards: { answer: 10, coin: 7, star: 20 }
+    },
+    3: {
+      title: "Advanced",
+      arithmetic: "advanced",
+      platformLayout: [
+        { x: 26, y: 374 }, { x: 74, y: 306 }, { x: 28, y: 238 },
+        { x: 786, y: 368 }, { x: 816, y: 298 }, { x: 760, y: 228 }
+      ],
+      platforms: { moving: true, disappearing: true },
+      obstacles: { moving: true },
+      timers: { levelSeconds: LEVEL_TIME_SECONDS, questionSeconds: ROUND_SECONDS },
+      lives: 3,
+      rewards: { answer: 10, coin: 5, star: 20 }
+    }
+  };
   const GROUND_AREAS = [
     { x: 0, width: 238, trim: "#62e2b0" },
     { x: 263, width: 245, trim: "#64d8ff" },
@@ -136,6 +172,7 @@
   let paused = false;
   let inLevelSelection = true;
   let selectedLevel = 3;
+  let highestUnlockedLevel = 1;
   let pauseStartedAt = 0;
   let pausedGameTime = 0;
   let gameTimeOffset = 0;
@@ -155,8 +192,9 @@
   };
 
   function makeQuestion() {
-    if (selectedLevel < 3) {
-      makeIntroQuestion(selectedLevel);
+    const arithmetic = LEVEL_CONFIGS[selectedLevel].arithmetic;
+    if (arithmetic !== "advanced") {
+      makeIntroQuestion(arithmetic);
       return;
     }
 
@@ -234,11 +272,11 @@
     selectedIndex = 0;
   }
 
-  function makeIntroQuestion(level) {
+  function makeIntroQuestion(arithmetic) {
     let answer;
     let text;
 
-    if (level === 1) {
+    if (arithmetic === "basic") {
       if (randomInt(0, 1) === 0) {
         const left = randomInt(2, 20);
         const right = randomInt(1, 20);
@@ -430,7 +468,7 @@
     setPaused(false);
     score = 0;
     correctAnswers = 0;
-    lives = 3;
+    lives = LEVEL_CONFIGS[selectedLevel].lives;
     streak = 0;
     questionNumber = 1;
     gameOver = false;
@@ -475,24 +513,45 @@
   }
 
   function startLevel(level) {
-    if (!Number.isInteger(level) || !LEVEL_SETTINGS[level]) {
+    if (!Number.isInteger(level) || !LEVEL_CONFIGS[level]) {
       throw new RangeError(`Unknown Math Sprint level: ${level}`);
+    }
+    if (level > highestUnlockedLevel) {
+      throw new RangeError(`Math Sprint level ${level} is still locked.`);
     }
 
     selectedLevel = level;
-    if (level === 1) {
-      PLATFORMS.forEach((platform, index) => {
-        platform.x = PLATFORM_START_POSITIONS[index].x;
-        platform.y = PLATFORM_START_POSITIONS[index].y;
-        platform.previousX = platform.x;
-        platform.previousY = platform.y;
-      });
-    }
+    applyPlatformLayout(LEVEL_CONFIGS[level]);
     inLevelSelection = false;
     hud.levelSelect.hidden = true;
     hud.gameScreen.hidden = false;
     restart();
     canvas.focus();
+  }
+
+  function applyPlatformLayout(levelConfig) {
+    PLATFORMS.forEach((platform, index) => {
+      const position = levelConfig.platformLayout[index];
+      platform.x = position.x;
+      platform.y = position.y;
+      platform.previousX = position.x;
+      platform.previousY = position.y;
+    });
+  }
+
+  function syncLevelSelection() {
+    hud.levelSelect.querySelectorAll("[data-start-level]").forEach((button) => {
+      const level = Number(button.dataset.startLevel);
+      const locked = level > highestUnlockedLevel;
+      button.disabled = locked;
+      button.querySelector(".selection-cta-label").textContent = locked ? "Locked" : "Start Level";
+      button.setAttribute(
+        "aria-label",
+        locked
+          ? `Level ${level}, ${LEVEL_CONFIGS[level].title}. Complete Level ${level - 1} to unlock.`
+          : `Start Level ${level}, ${LEVEL_CONFIGS[level].title}.`
+      );
+    });
   }
 
   function openLevelSelection() {
@@ -501,7 +560,14 @@
     inLevelSelection = true;
     hud.gameScreen.hidden = true;
     hud.levelSelect.hidden = false;
+    syncLevelSelection();
     hud.levelSelect.querySelector("[data-start-level]").focus();
+  }
+
+  function continueToNextLevel() {
+    if (!gameOver || !levelWon) return;
+    if (selectedLevel < 3) startLevel(selectedLevel + 1);
+    else openLevelSelection();
   }
 
   function resetPlayer() {
@@ -527,7 +593,7 @@
     const correct = question.options[index] === question.answer;
     if (correct) {
       streak += 1;
-      score += 10;
+      score += LEVEL_CONFIGS[selectedLevel].rewards.answer;
       correctAnswers += 1;
       feedback = "correct";
       const platform = PLATFORMS[activeZone.platformIndex];
@@ -549,10 +615,10 @@
   }
 
   function update(now, delta) {
-    const levelSettings = LEVEL_SETTINGS[selectedLevel];
-    if (levelSettings.timeLimit !== null &&
+    const levelConfig = LEVEL_CONFIGS[selectedLevel];
+    if (levelConfig.timers.levelSeconds !== null &&
       !gameOver &&
-      now - levelStartedAt >= levelSettings.timeLimit * 1000) {
+      now - levelStartedAt >= levelConfig.timers.levelSeconds * 1000) {
       gameOver = true;
       failureReason = "time";
       gameEndedAt = now;
@@ -578,6 +644,8 @@
       levelWon = true;
       gameEndedAt = now;
       completionTimeMs = now - levelStartedAt;
+      highestUnlockedLevel = Math.min(3, Math.max(highestUnlockedLevel, selectedLevel + 1));
+      syncLevelSelection();
       inputKeys.clear();
       playSound("win");
       spawnParticles(player.x + player.width / 2, player.y + player.height / 2, "#ffd166", 36);
@@ -585,11 +653,11 @@
       triggerScreenFlash(now, "#fff1a8", 0.28, 380);
     }
 
-    if (levelSettings.roundTime !== null &&
+    if (levelConfig.timers.questionSeconds !== null &&
       !gameOver &&
       activeZone &&
       !feedback &&
-      (now - startedAt) / 1000 >= levelSettings.roundTime) {
+      (now - startedAt) / 1000 >= levelConfig.timers.questionSeconds) {
       lives -= 1;
       streak = 0;
       feedback = "time";
@@ -650,16 +718,19 @@
   }
 
   function syncHud(now) {
-    const levelSettings = LEVEL_SETTINGS[selectedLevel];
+    const levelConfig = LEVEL_CONFIGS[selectedLevel];
     const elapsed = Math.max(0, (gameOver ? gameEndedAt : now) - levelStartedAt);
-    const secondsLeft = levelSettings.timeLimit === null
+    const secondsLeft = levelConfig.timers.levelSeconds === null
       ? null
-      : Math.max(0, Math.ceil(levelSettings.timeLimit - elapsed / 1000));
+      : Math.max(0, Math.ceil(levelConfig.timers.levelSeconds - elapsed / 1000));
     const progress = Math.round(difficultyProgress * 100);
     const coinsCollected = COLLECTIBLES.filter((collectible) =>
       collectible.type === "coin" && collectible.collected
     ).length;
-    const lifeIcons = Array.from({ length: 3 }, (_, index) => index < lives ? "♥" : "♡").join(" ");
+    const lifeIcons = Array.from(
+      { length: levelConfig.lives },
+      (_, index) => index < lives ? "♥" : "♡"
+    ).join(" ");
     const questionText = gameOver
       ? levelWon ? "Course complete!" : "Run ended — try again!"
       : activeZone && question ? question.text : "Find a glowing Math Zone to reveal a question.";
@@ -683,6 +754,7 @@
     setHudText(hud.progressLabel, `${progress}%`);
     const wasEndScreenHidden = hud.endScreen.hidden;
     hud.endScreen.hidden = !gameOver;
+    hud.nextLevel.hidden = !gameOver || !levelWon;
     if (gameOver) {
       setHudText(hud.endTitle, levelWon ? "Course complete!" : "Game over");
       setHudText(
@@ -717,16 +789,17 @@
   }
 
   function updatePlatforms(now) {
+    const levelConfig = LEVEL_CONFIGS[selectedLevel];
     PLATFORMS.forEach((platform) => {
       platform.previousX = platform.x;
       platform.previousY = platform.y;
-      if (selectedLevel !== 1 && platform.axis) {
+      if (levelConfig.platforms.moving && platform.axis) {
         const position = obstaclePosition(platform, now, 1 + difficultyProgress * 0.4);
         platform.x = position.x;
         platform.y = position.y;
       }
 
-      if (selectedLevel === 1) {
+      if (!levelConfig.platforms.disappearing) {
         platform.disappearAt = null;
         platform.reappearAt = null;
       } else if (platform.disappearAt !== null && now >= platform.disappearAt) {
@@ -784,7 +857,7 @@
   }
 
   function obstaclePosition(obstacle, now, speedMultiplier) {
-    if (selectedLevel === 1) return { x: obstacle.x, y: obstacle.y };
+    if (!LEVEL_CONFIGS[selectedLevel].obstacles.moving) return { x: obstacle.x, y: obstacle.y };
 
     const phase = now * obstacle.speed * speedMultiplier + obstacle.phase;
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
@@ -825,7 +898,7 @@
       if (!overlaps) return;
 
       collectible.collected = true;
-      score += collectible.type === "coin" ? 5 : 20;
+      score += LEVEL_CONFIGS[selectedLevel].rewards[collectible.type];
       playSound(collectible.type === "coin" ? "coin" : "star");
       spawnParticles(
         collectible.x + collectible.size / 2,
@@ -941,7 +1014,7 @@
           player.landedAt = now;
           spawnParticles(player.x + player.width / 2, player.y + player.height, "#cbbcf7", 6);
         }
-        if (selectedLevel !== 1 &&
+        if (LEVEL_CONFIGS[selectedLevel].platforms.disappearing &&
           landingPlatform &&
           landingPlatform.fragile &&
           landingPlatform.disappearAt === null) {
@@ -1051,9 +1124,10 @@
   }
 
   function drawMovingObstacles(now) {
+    const moving = LEVEL_CONFIGS[selectedLevel].obstacles.moving;
     OBSTACLES.forEach((obstacle) => {
       const { x, y } = obstaclePosition(obstacle, now, 1 + difficultyProgress * 0.7);
-      const bob = selectedLevel === 1 ? 0 : Math.sin(now * 0.008 + obstacle.phase) * 1.5;
+      const bob = moving ? Math.sin(now * 0.008 + obstacle.phase) * 1.5 : 0;
       const spriteY = y + bob;
       const centerX = x + obstacle.width / 2;
 
@@ -1360,7 +1434,7 @@
     drawText(`LEVEL ${selectedLevel}`, 93, 71, 12, "#ffe18a", "center", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
     const elapsed = (gameOver ? gameEndedAt : now) - levelStartedAt;
-    const levelTimeLimit = LEVEL_SETTINGS[selectedLevel].timeLimit;
+    const levelTimeLimit = LEVEL_CONFIGS[selectedLevel].timers.levelSeconds;
     const secondsLeft = levelTimeLimit === null
       ? null
       : Math.max(0, Math.ceil(levelTimeLimit - elapsed / 1000));
@@ -1388,10 +1462,11 @@
       secondsLeft !== null && levelRemaining < 0.2 ? "#ff7085" : "#71e5c1"
     );
 
-    if (activeZone && LEVEL_SETTINGS[selectedLevel].roundTime !== null) {
+    if (activeZone && LEVEL_CONFIGS[selectedLevel].timers.questionSeconds !== null) {
       const questionRemaining = Math.max(
         0,
-        1 - (now - startedAt) / (LEVEL_SETTINGS[selectedLevel].roundTime * 1000)
+        1 - (now - startedAt) /
+          (LEVEL_CONFIGS[selectedLevel].timers.questionSeconds * 1000)
       );
       roundedRect(54, 113, 892, 5, 3, "rgba(13, 20, 45, 0.5)");
       roundedRect(54, 113, 892 * questionRemaining, 5, 3, questionRemaining < 0.25 ? "#ff9baa" : "#9bc5ff");
@@ -1753,6 +1828,7 @@
   hud.levelSelect.querySelectorAll("[data-start-level]").forEach((button) => {
     button.addEventListener("click", () => startLevel(Number(button.dataset.startLevel)));
   });
+  hud.nextLevel.addEventListener("click", continueToNextLevel);
   hud.levelMenu.addEventListener("click", openLevelSelection);
   hud.chooseLevel.addEventListener("click", openLevelSelection);
   hud.pause.addEventListener("click", () => setPaused(true));
@@ -1761,6 +1837,8 @@
   hud.sound.addEventListener("click", () => setSoundEnabled(!soundEnabled));
   hud.playAgain.addEventListener("click", restart);
 
+  applyPlatformLayout(LEVEL_CONFIGS[3]);
+  syncLevelSelection();
   syncHud(gameTime());
   requestAnimationFrame(frame);
 })();

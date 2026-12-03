@@ -2,6 +2,17 @@
   box-sizing: border-box;
 }
 
+.level-card:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.level-card:disabled:hover {
+  transform: none;
+  border-color: rgba(186, 204, 255, 0.18);
+  box-shadow: none;
+}
+
 html,
 body {
   min-width: 320px;
@@ -144,7 +155,7 @@ body {
   font-weight: 800;
 }
 
-.selection-cta span {
+.selection-cta > span[aria-hidden="true"] {
   font-size: 18px;
   line-height: 0.8;
 }
@@ -156,7 +167,8 @@ body {
 }
 
 #game-screen[hidden],
-#level-select[hidden] {
+#level-select[hidden],
+#next-level[hidden] {
   display: none !important;
 }
 
@@ -431,6 +443,31 @@ body {
   transition: filter 140ms ease, transform 140ms ease;
 }
 
+.next-level {
+  width: 100%;
+  min-height: 42px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 11px;
+  color: #13223b;
+  background: linear-gradient(90deg, #ffe18a, #71e5c1);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.next-level:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.next-level:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
 .play-again:hover {
   filter: brightness(1.08);
   transform: translateY(-1px);
@@ -597,7 +634,7 @@ kbd {
 
   .game-controls button {
     padding: 7px 3px;
-    font-size: 11px;
+    font-size: 9px;
   }
 
   .end-screen {
