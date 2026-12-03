@@ -72,32 +72,49 @@
   };
 
   function makeQuestion() {
-    const operation = Math.floor(Math.random() * 4);
-    let left;
-    let right;
+    const operation = randomInt(0, 5);
     let answer;
-    let symbol;
+    let text;
 
     if (operation === 0) {
-      left = randomInt(12, 48);
-      right = randomInt(11, 39);
-      answer = left + right;
-      symbol = "+";
+      const left = randomInt(12, 48);
+      const factor = randomInt(2, 9);
+      const multiplier = randomInt(2, 9);
+      answer = left + factor * multiplier;
+      text = `${left} + ${factor} × ${multiplier}`;
     } else if (operation === 1) {
-      left = randomInt(35, 92);
-      right = randomInt(12, left - 8);
-      answer = left - right;
-      symbol = "−";
+      const divisor = randomInt(2, 9);
+      const quotient = randomInt(2, 12);
+      const addend = randomInt(3, 20);
+      answer = quotient + addend;
+      text = `${divisor * quotient} ÷ ${divisor} + ${addend}`;
     } else if (operation === 2) {
-      left = randomInt(3, 12);
-      right = randomInt(3, 12);
-      answer = left * right;
-      symbol = "×";
+      const factor = randomInt(2, 9);
+      const divisor = randomInt(2, 9);
+      const quotient = randomInt(2, 9);
+      answer = factor * quotient;
+      text = `${factor} × ${divisor * quotient} ÷ ${divisor}`;
+    } else if (operation === 3) {
+      const left = randomInt(20, 60);
+      const addend = randomInt(2, 9);
+      const factor = randomInt(2, 9);
+      const subtractor = randomInt(2, 15);
+      answer = left + addend * factor - subtractor;
+      text = `${left} + ${addend} × ${factor} − ${subtractor}`;
+    } else if (operation === 4) {
+      const divisor = randomInt(2, 9);
+      const quotient = randomInt(2, 10);
+      const dividend = divisor * quotient;
+      const left = dividend + randomInt(2, 20);
+      answer = left - quotient;
+      text = `${left} − ${dividend} ÷ ${divisor}`;
     } else {
-      right = randomInt(3, 12);
-      answer = randomInt(3, 12);
-      left = right * answer;
-      symbol = "÷";
+      const left = randomInt(10, 30);
+      const factor = randomInt(2, 10);
+      const divisor = randomInt(2, 9);
+      const quotient = randomInt(2, 9);
+      answer = left + factor * quotient;
+      text = `${left} + ${factor} × ${divisor * quotient} ÷ ${divisor}`;
     }
 
     const options = new Set([answer]);
@@ -108,7 +125,7 @@
     }
 
     question = {
-      text: `${left} ${symbol} ${right}`,
+      text,
       answer,
       options: shuffle([...options])
     };
@@ -639,7 +656,9 @@
     ctx.strokeStyle = "rgba(186, 204, 255, 0.3)";
     roundedRectStroke(330, 176, 340, 170, 20);
     drawText("MATH CHALLENGE", 500, 202, 13, "#b9c9f3", "center", 800);
-    drawText(question.text, 500, 255, 68, "#ffffff", "center", 800);
+    ctx.font = "800 68px Inter, ui-sans-serif, system-ui, sans-serif";
+    const questionSize = Math.min(68, Math.floor(68 * 300 / ctx.measureText(question.text).width));
+    drawText(question.text, 500, 255, questionSize, "#ffffff", "center", 800);
     drawText("Pick the right answer", 500, 299, 15, "#d3ddf8", "center", 500);
 
     if (streak > 1) {
