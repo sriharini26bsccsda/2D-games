@@ -7,6 +7,7 @@
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
   const LEVEL_TIME_SECONDS = 120;
+  const POWERUP_DURATION_MS = 8000;
   const FINISH_X = 950;
   const GROUND_Y = 515;
   const PLATFORM_WARNING_MS = 1200;
@@ -50,6 +51,11 @@
     { type: "star", x: 866, y: 270, size: 22, collected: false },
     { type: "star", x: 802, y: 200, size: 22, collected: false }
   ];
+  const POWER_UPS = [
+    { type: "speed", x: 374, y: 480, size: 26, collected: false },
+    { type: "extraJump", x: 694, y: 480, size: 26, collected: false },
+    { type: "shield", x: 900, y: 340, size: 26, collected: false }
+  ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -69,6 +75,11 @@
   let activeZone = null;
   let obstacleHitUntil = 0;
   let respawnMessage = "WATCH OUT! -1 LIFE";
+  let speedBoostUntil = 0;
+  let extraJumpUntil = 0;
+  let shieldUntil = 0;
+  let powerUpMessage = "";
+  let powerUpMessageUntil = 0;
   let selectedIndex = -1;
   let gameOver = false;
   let levelFailed = false;
@@ -83,7 +94,8 @@
     vx: 0,
     vy: 0,
     onGround: true,
-    platform: null
+    platform: null,
+    extraJumpAvailable: false
   };
 
   function makeQuestion() {
@@ -173,6 +185,11 @@
     feedback = null;
     activeZone = null;
     obstacleHitUntil = 0;
+    speedBoostUntil = 0;
+    extraJumpUntil = 0;
+    shieldUntil = 0;
+    powerUpMessage = "";
+    powerUpMessageUntil = 0;
     CHALLENGE_ZONES.forEach((zone) => {
       zone.inside = false;
       zone.completed = false;
@@ -188,6 +205,9 @@
     COLLECTIBLES.forEach((collectible) => {
       collectible.collected = false;
     });
+    POWER_UPS.forEach((powerUp) => {
+      powerUp.collected = false;
+    });
     resetPlayer();
   }
 
@@ -198,6 +218,7 @@
     player.vy = 0;
     player.onGround = true;
     player.platform = null;
+    player.extraJumpAvailable = false;
     inputKeys.clear();
   }
 
@@ -231,11 +252,13 @@
       inputKeys.clear();
     }
 
+    updatePowerUpTimers(now);
     updatePlatforms(now);
     updatePlayer(now, delta);
     updateChallengeZones();
     if (!gameOver && !activeZone) checkObstacleCollisions(now);
     if (!gameOver && !activeZone) checkCollectibleCollisions();
+    if (!gameOver && !activeZone) checkPowerUpCollisions(now);
 
     if (!gameOver && !activeZone &&
       player.x + player.width >= FINISH_X &&
@@ -264,6 +287,10 @@
     }
 
     draw(now, delta);
+  }
+
+  function updatePowerUpTimers(now) {
+    if (now >= extraJumpUntil) player.extraJumpAvailable = false;
   }
 
   function updatePlatforms(now) {
@@ -325,6 +352,8 @@
   }
 
   function checkObstacleCollisions(now) {
+    if (now < shieldUntil) return;
+
     const hit = OBSTACLES.some((obstacle) => {
       const position = obstaclePosition(obstacle, now);
       return player.x < position.x + obstacle.width &&
@@ -353,6 +382,32 @@
     });
   }
 
+  function checkPowerUpCollisions(now) {
+    POWER_UPS.forEach((powerUp) => {
+      if (powerUp.collected) return;
+
+      const overlaps = player.x < powerUp.x + powerUp.size &&
+        player.x + player.width > powerUp.x &&
+        player.y < powerUp.y + powerUp.size &&
+        player.y + player.height > powerUp.y;
+      if (!overlaps) return;
+
+      powerUp.collected = true;
+      powerUpMessageUntil = now + 1200;
+      if (powerUp.type === "speed") {
+        speedBoostUntil = now + POWERUP_DURATION_MS;
+        powerUpMessage = "SPEED BOOST!";
+      } else if (powerUp.type === "extraJump") {
+        extraJumpUntil = now + POWERUP_DURATION_MS;
+        player.extraJumpAvailable = true;
+        powerUpMessage = "EXTRA JUMP!";
+      } else {
+        shieldUntil = now + POWERUP_DURATION_MS;
+        powerUpMessage = "OBSTACLE SHIELD!";
+      }
+    });
+  }
+
   function loseLifeAndRespawn(now, message) {
     lives = Math.max(0, lives - 1);
     streak = 0;
@@ -376,7 +431,7 @@
 
     const seconds = delta / 1000;
     const direction = Number(inputKeys.has("right")) - Number(inputKeys.has("left"));
-    player.vx = direction * MOVE_SPEED;
+    player.vx = direction * (now < speedBoostUntil ? MOVE_SPEED * 1.65 : MOVE_SPEED);
     player.x = Math.max(0, Math.min(WIDTH - player.width, player.x + player.vx * seconds));
     if (player.platform &&
       (player.x + player.width <= player.platform.x || player.x >= player.platform.x + player.platform.width)) {
@@ -413,6 +468,7 @@
         player.vy = 0;
         player.onGround = true;
         player.platform = landingPlatform;
+        player.extraJumpAvailable = now < extraJumpUntil;
         if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
           landingPlatform.disappearAt = now + PLATFORM_WARNING_MS;
         }
@@ -428,6 +484,7 @@
     drawChallengeZones(now);
     drawRunner(now);
     drawHeader(now);
+    drawPowerUpStatus(now);
     if (now < obstacleHitUntil) {
       drawText(respawnMessage, 500, 130, 13, "#ffd166", "center", 800);
     }
@@ -498,6 +555,7 @@
     });
 
     drawCollectibles(now);
+    drawPowerUps(now);
 
     drawMovingObstacles(now);
     drawFinishLine(now);
@@ -665,6 +723,53 @@
       ctx.stroke();
       ctx.restore();
     });
+  }
+
+  function drawPowerUps(now) {
+    POWER_UPS.forEach((powerUp) => {
+      if (powerUp.collected) return;
+
+      const centerX = powerUp.x + powerUp.size / 2;
+      const centerY = powerUp.y + powerUp.size / 2 + Math.sin(now * 0.005 + centerX) * 3;
+      const color = powerUp.type === "speed"
+        ? "#64d8ff"
+        : powerUp.type === "extraJump"
+          ? "#72e0c1"
+          : "#ff9baa";
+      const icon = powerUp.type === "speed" ? "S" : powerUp.type === "extraJump" ? "J" : "P";
+
+      ctx.fillStyle = `${color}44`;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, powerUp.size * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(now * 0.0012);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, powerUp.size * 0.55, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      roundedRect(centerX - 10, centerY - 10, 20, 20, 6, color);
+      drawText(icon, centerX, centerY, 12, "#182443", "center", 900);
+    });
+  }
+
+  function drawPowerUpStatus(now) {
+    if (now < powerUpMessageUntil) {
+      drawText(powerUpMessage, 500, 140, 13, "#d8ffec", "center", 800);
+    }
+
+    const activeEffects = [];
+    if (now < speedBoostUntil) activeEffects.push(`SPEED ${Math.ceil((speedBoostUntil - now) / 1000)}s`);
+    if (now < extraJumpUntil) activeEffects.push(`EXTRA JUMP ${Math.ceil((extraJumpUntil - now) / 1000)}s`);
+    if (now < shieldUntil) activeEffects.push(`SHIELD ${Math.ceil((shieldUntil - now) / 1000)}s`);
+    if (activeEffects.length > 0) {
+      drawText(activeEffects.join("   "), 500, 160, 10, "#d8ffec", "center", 700);
+    }
   }
 
   function drawCloud(x, y, scale) {
@@ -836,6 +941,24 @@
     ctx.ellipse(x, Math.min(GROUND_Y - 4, player.y + player.height + 2), 27, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    if (now < shieldUntil) {
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.012);
+      ctx.strokeStyle = `rgba(139, 228, 255, ${(0.45 + pulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x + 4, y + 34, 30 + pulse * 2, 39 + pulse * 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (now < powerUpMessageUntil) {
+      const progress = 1 - (powerUpMessageUntil - now) / 1200;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - progress).toFixed(2)})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x + 4, y + 34, 22 + progress * 35, 29 + progress * 25, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     ctx.strokeStyle = "#f3bb84";
     ctx.lineWidth = 9;
     ctx.lineCap = "round";
@@ -981,10 +1104,16 @@
     if (action) {
       event.preventDefault();
       if (activeZone) return;
-      if (action === "jump" && !event.repeat && player.onGround && !gameOver) {
-        player.vy = -JUMP_SPEED;
-        player.onGround = false;
-        player.platform = null;
+      if (action === "jump" && !event.repeat && !gameOver) {
+        const now = performance.now();
+        if (player.onGround) {
+          player.vy = -JUMP_SPEED;
+          player.onGround = false;
+          player.platform = null;
+        } else if (now < extraJumpUntil && player.extraJumpAvailable) {
+          player.vy = -JUMP_SPEED;
+          player.extraJumpAvailable = false;
+        }
       }
       inputKeys.add(action);
       return;
