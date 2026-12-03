@@ -7,6 +7,26 @@
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
   const GROUND_Y = 515;
+  const MOVE_SPEED = 290;
+  const JUMP_SPEED = 560;
+  const GRAVITY = 1500;
+  const PLAYER_WIDTH = 40;
+  const PLAYER_HEIGHT = 70;
+  const PLAYER_START_X = 112;
+  const PLATFORMS = [
+    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce" },
+    { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8" },
+    { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff" },
+    { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de" },
+    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce" },
+    { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8" }
+  ];
+  const GROUND_AREAS = [
+    { x: 0, width: 238, trim: "#62e2b0" },
+    { x: 263, width: 245, trim: "#64d8ff" },
+    { x: 534, width: 244, trim: "#ffd166" },
+    { x: 804, width: 196, trim: "#ff7eb6" }
+  ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -25,6 +45,16 @@
   let selectedIndex = -1;
   let gameOver = false;
   let lastFrame = 0;
+  const inputKeys = new Set();
+  const player = {
+    x: PLAYER_START_X,
+    y: GROUND_Y - PLAYER_HEIGHT,
+    width: PLAYER_WIDTH,
+    height: PLAYER_HEIGHT,
+    vx: 0,
+    vy: 0,
+    onGround: true
+  };
 
   function makeQuestion() {
     const operation = Math.floor(Math.random() * 4);
@@ -91,7 +121,17 @@
     questionNumber = 1;
     gameOver = false;
     feedback = null;
+    resetPlayer();
     makeQuestion();
+  }
+
+  function resetPlayer() {
+    player.x = PLAYER_START_X;
+    player.y = GROUND_Y - player.height;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    inputKeys.clear();
   }
 
   function chooseAnswer(index) {
@@ -112,6 +152,8 @@
   }
 
   function update(now, delta) {
+    updatePlayer(delta);
+
     if (!gameOver && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
       lives -= 1;
       streak = 0;
@@ -129,6 +171,45 @@
     }
 
     draw(now, delta);
+  }
+
+  function updatePlayer(delta) {
+    if (gameOver) return;
+
+    const seconds = delta / 1000;
+    const direction = Number(inputKeys.has("right")) - Number(inputKeys.has("left"));
+    player.vx = direction * MOVE_SPEED;
+    player.x = Math.max(0, Math.min(WIDTH - player.width, player.x + player.vx * seconds));
+
+    const previousBottom = player.y + player.height;
+    player.vy += GRAVITY * seconds;
+    player.y += player.vy * seconds;
+    player.onGround = false;
+
+    if (player.vy >= 0) {
+      let landingY = null;
+      const surfaces = [
+        ...PLATFORMS.map((platform) => ({ x: platform.x, width: platform.width, y: platform.y })),
+        ...GROUND_AREAS.map((area) => ({ x: area.x, width: area.width, y: GROUND_Y }))
+      ];
+
+      surfaces.forEach((surface) => {
+        const overlaps = player.x < surface.x + surface.width &&
+          player.x + player.width > surface.x;
+        const crossesSurface = previousBottom <= surface.y && player.y + player.height >= surface.y;
+        if (overlaps && crossesSurface && (landingY === null || surface.y < landingY)) {
+          landingY = surface.y;
+        }
+      });
+
+      if (landingY !== null) {
+        player.y = landingY - player.height;
+        player.vy = 0;
+        player.onGround = true;
+      }
+    }
+
+    if (player.y >= HEIGHT - player.height) resetPlayer();
   }
 
   function draw(now, delta) {
@@ -197,15 +278,7 @@
 
     drawCourseDecorations();
 
-    const platforms = [
-      { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce" },
-      { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8" },
-      { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff" },
-      { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de" },
-      { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce" },
-      { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8" }
-    ];
-    platforms.forEach((platform) => drawPlatform(platform));
+    PLATFORMS.forEach((platform) => drawPlatform(platform));
 
     drawCollectible(82, 222, "#ffe18a", now);
     drawCollectible(140, 290, "#71e5c1", now + 900);
@@ -394,14 +467,14 @@
   }
 
   function drawRunner(now) {
-    const running = !gameOver && !feedback;
-    const bounce = running ? Math.abs(Math.sin(now / 105)) * 7 : 0;
-    const x = 132;
-    const y = GROUND_Y - 70 - bounce;
+    const x = player.x + player.width / 2;
+    const gait = player.onGround && player.vx !== 0 ? Math.sin(now / 75) * 8 : 0;
+    const idleBob = player.onGround && player.vx === 0 ? Math.sin(now / 250) * 1.5 : 0;
+    const y = player.y + idleBob;
 
     ctx.fillStyle = "rgba(13, 20, 45, 0.25)";
     ctx.beginPath();
-    ctx.ellipse(x + 4, GROUND_Y - 4, 36, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, Math.min(GROUND_Y - 4, player.y + player.height + 2), 27, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = "#f3bb84";
@@ -409,11 +482,11 @@
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(x + 5, y + 40);
-    ctx.lineTo(x + 1 + Math.sin(now / 90) * 8, y + 57);
-    ctx.lineTo(x - 9 + Math.cos(now / 90) * 9, y + 67);
+    ctx.lineTo(x + 1 + gait, y + 57);
+    ctx.lineTo(x - 9 + gait, y + 67);
     ctx.moveTo(x + 8, y + 42);
-    ctx.lineTo(x + 17 - Math.sin(now / 90) * 8, y + 57);
-    ctx.lineTo(x + 28 - Math.cos(now / 90) * 9, y + 67);
+    ctx.lineTo(x + 17 - gait, y + 57);
+    ctx.lineTo(x + 28 - gait, y + 67);
     ctx.stroke();
 
     ctx.fillStyle = "#72e0c1";
@@ -434,7 +507,6 @@
     ctx.arc(x + 10, y + 5, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    drawText("SPRINTER", x + 5, GROUND_Y + 18, 10, "#d4e4ff", "center", 700);
   }
 
   function drawGround(now, delta) {
@@ -447,13 +519,7 @@
       ctx.fillRect(gapX, GROUND_Y + 14, 26, 4);
     });
 
-    const groundAreas = [
-      { x: 0, width: 238, trim: "#62e2b0" },
-      { x: 263, width: 245, trim: "#64d8ff" },
-      { x: 534, width: 244, trim: "#ffd166" },
-      { x: 804, width: 196, trim: "#ff7eb6" }
-    ];
-    groundAreas.forEach((area) => {
+    GROUND_AREAS.forEach((area) => {
       roundedRect(area.x, GROUND_Y, area.width, HEIGHT - GROUND_Y, 8, "#55408b");
       roundedRect(area.x, GROUND_Y, area.width, 8, 4, area.trim);
       ctx.fillStyle = "rgba(189, 174, 255, 0.3)";
@@ -462,7 +528,7 @@
 
     ctx.fillStyle = "rgba(255, 255, 255, 0.38)";
     const offset = (now * 0.16) % 80;
-    groundAreas.forEach((area) => {
+    GROUND_AREAS.forEach((area) => {
       for (let x = area.x - offset; x < area.x + area.width; x += 80) {
         if (x >= area.x && x + 35 <= area.x + area.width) {
           ctx.fillRect(x, GROUND_Y + 38, 35, 3);
@@ -532,9 +598,29 @@
     requestAnimationFrame(frame);
   }
 
+  function movementAction(event) {
+    if (event.code === "Space") return "jump";
+    const key = event.key.toLowerCase();
+    if (key === "arrowleft" || key === "a") return "left";
+    if (key === "arrowright" || key === "d") return "right";
+    if (key === "arrowup" || key === "w") return "jump";
+    return null;
+  }
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && gameOver) {
       restart();
+      return;
+    }
+
+    const action = movementAction(event);
+    if (action) {
+      event.preventDefault();
+      if (action === "jump" && !event.repeat && player.onGround && !gameOver) {
+        player.vy = -JUMP_SPEED;
+        player.onGround = false;
+      }
+      inputKeys.add(action);
       return;
     }
 
@@ -542,6 +628,13 @@
       chooseAnswer(Number(event.key) - 1);
     }
   });
+
+  document.addEventListener("keyup", (event) => {
+    const action = movementAction(event);
+    if (action) inputKeys.delete(action);
+  });
+
+  window.addEventListener("blur", () => inputKeys.clear());
 
   canvas.addEventListener("pointerdown", (event) => {
     const bounds = canvas.getBoundingClientRect();
