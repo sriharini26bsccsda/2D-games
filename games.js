@@ -84,6 +84,7 @@
   let gameOver = false;
   let levelFailed = false;
   let levelWon = false;
+  let difficultyProgress = 0;
   let lastFrame = 0;
   const inputKeys = new Set();
   const player = {
@@ -99,49 +100,61 @@
   };
 
   function makeQuestion() {
-    const operation = randomInt(0, 5);
+    const operation = randomInt(0, difficultyProgress >= 0.55 ? 6 : 5);
+    const factorMax = 9 + Math.round(3 * difficultyProgress);
+    const quotientMax = 9 + Math.round(3 * difficultyProgress);
+    const divisorMax = 9 + Math.round(3 * difficultyProgress);
+    const addendMax = 20 + Math.round(15 * difficultyProgress);
     let answer;
     let text;
 
     if (operation === 0) {
       const left = randomInt(12, 48);
-      const factor = randomInt(2, 9);
-      const multiplier = randomInt(2, 9);
+      const factor = randomInt(2, factorMax);
+      const multiplier = randomInt(2, factorMax);
       answer = left + factor * multiplier;
       text = `${left} + ${factor} × ${multiplier}`;
     } else if (operation === 1) {
-      const divisor = randomInt(2, 9);
-      const quotient = randomInt(2, 12);
-      const addend = randomInt(3, 20);
+      const divisor = randomInt(2, divisorMax);
+      const quotient = randomInt(2, quotientMax + 3);
+      const addend = randomInt(3, addendMax);
       answer = quotient + addend;
       text = `${divisor * quotient} ÷ ${divisor} + ${addend}`;
     } else if (operation === 2) {
-      const factor = randomInt(2, 9);
-      const divisor = randomInt(2, 9);
-      const quotient = randomInt(2, 9);
+      const factor = randomInt(2, factorMax);
+      const divisor = randomInt(2, divisorMax);
+      const quotient = randomInt(2, quotientMax);
       answer = factor * quotient;
       text = `${factor} × ${divisor * quotient} ÷ ${divisor}`;
     } else if (operation === 3) {
-      const left = randomInt(20, 60);
+      const left = randomInt(20, 60 + Math.round(25 * difficultyProgress));
       const addend = randomInt(2, 9);
-      const factor = randomInt(2, 9);
-      const subtractor = randomInt(2, 15);
+      const factor = randomInt(2, factorMax);
+      const subtractor = randomInt(2, 15 + Math.round(5 * difficultyProgress));
       answer = left + addend * factor - subtractor;
       text = `${left} + ${addend} × ${factor} − ${subtractor}`;
     } else if (operation === 4) {
-      const divisor = randomInt(2, 9);
-      const quotient = randomInt(2, 10);
+      const divisor = randomInt(2, divisorMax);
+      const quotient = randomInt(2, 10 + Math.round(3 * difficultyProgress));
       const dividend = divisor * quotient;
-      const left = dividend + randomInt(2, 20);
+      const left = dividend + randomInt(2, 20 + Math.round(10 * difficultyProgress));
       answer = left - quotient;
       text = `${left} − ${dividend} ÷ ${divisor}`;
-    } else {
+    } else if (operation === 5) {
       const left = randomInt(10, 30);
-      const factor = randomInt(2, 10);
-      const divisor = randomInt(2, 9);
-      const quotient = randomInt(2, 9);
+      const factor = randomInt(2, 10 + Math.round(3 * difficultyProgress));
+      const divisor = randomInt(2, divisorMax);
+      const quotient = randomInt(2, quotientMax);
       answer = left + factor * quotient;
       text = `${left} + ${factor} × ${divisor * quotient} ÷ ${divisor}`;
+    } else {
+      const left = randomInt(25, 60 + Math.round(20 * difficultyProgress));
+      const factor = randomInt(2, factorMax);
+      const divisor = randomInt(2, divisorMax);
+      const quotient = randomInt(2, quotientMax);
+      const subtractor = randomInt(2, 15 + Math.round(5 * difficultyProgress));
+      answer = left + factor * quotient - subtractor;
+      text = `${left} + ${factor} × ${divisor * quotient} ÷ ${divisor} − ${subtractor}`;
     }
 
     const options = new Set([answer]);
@@ -181,6 +194,7 @@
     gameOver = false;
     levelFailed = false;
     levelWon = false;
+    difficultyProgress = 0;
     levelStartedAt = performance.now();
     feedback = null;
     activeZone = null;
@@ -256,6 +270,7 @@
     updatePlatforms(now);
     updatePlayer(now, delta);
     updateChallengeZones();
+    updateDifficultyProgress();
     if (!gameOver && !activeZone) checkObstacleCollisions(now);
     if (!gameOver && !activeZone) checkCollectibleCollisions();
     if (!gameOver && !activeZone) checkPowerUpCollisions(now);
@@ -298,18 +313,36 @@
       platform.previousX = platform.x;
       platform.previousY = platform.y;
       if (platform.axis) {
-        const position = obstaclePosition(platform, now);
+        const position = obstaclePosition(platform, now, 1 + difficultyProgress * 0.4);
         platform.x = position.x;
         platform.y = position.y;
       }
 
       if (platform.disappearAt !== null && now >= platform.disappearAt) {
         platform.disappearAt = null;
-        platform.reappearAt = now + PLATFORM_REAPPEAR_MS;
+        platform.reappearAt = now + platformReappearDelay();
       } else if (platform.reappearAt !== null && now >= platform.reappearAt) {
         platform.reappearAt = null;
       }
     });
+  }
+
+  function updateDifficultyProgress() {
+    const courseProgress = player.x / (WIDTH - player.width);
+    const completedZones = CHALLENGE_ZONES.filter((zone) => zone.completed).length;
+    const checkpointProgress = completedZones / CHALLENGE_ZONES.length;
+    difficultyProgress = Math.max(
+      difficultyProgress,
+      Math.min(1, Math.max(courseProgress, checkpointProgress))
+    );
+  }
+
+  function platformWarningDuration() {
+    return Math.round(PLATFORM_WARNING_MS * (1 - 0.25 * difficultyProgress));
+  }
+
+  function platformReappearDelay() {
+    return Math.round(PLATFORM_REAPPEAR_MS * (1 - 0.2 * difficultyProgress));
   }
 
   function updateChallengeZones() {
@@ -338,8 +371,8 @@
     }
   }
 
-  function obstaclePosition(obstacle, now) {
-    const phase = now * obstacle.speed + obstacle.phase;
+  function obstaclePosition(obstacle, now, speedMultiplier) {
+    const phase = now * obstacle.speed * speedMultiplier + obstacle.phase;
     const cycle = ((phase / (Math.PI * 2)) % 1 + 1) % 1;
     const progress = obstacle.pattern === "patrol"
       ? cycle < 0.5 ? cycle * 2 : (1 - cycle) * 2
@@ -355,7 +388,7 @@
     if (now < shieldUntil) return;
 
     const hit = OBSTACLES.some((obstacle) => {
-      const position = obstaclePosition(obstacle, now);
+      const position = obstaclePosition(obstacle, now, 1 + difficultyProgress * 0.7);
       return player.x < position.x + obstacle.width &&
         player.x + player.width > position.x &&
         player.y < position.y + obstacle.height &&
@@ -470,7 +503,7 @@
         player.platform = landingPlatform;
         player.extraJumpAvailable = now < extraJumpUntil;
         if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
-          landingPlatform.disappearAt = now + PLATFORM_WARNING_MS;
+          landingPlatform.disappearAt = now + platformWarningDuration();
         }
       }
     }
@@ -563,7 +596,7 @@
 
   function drawMovingObstacles(now) {
     OBSTACLES.forEach((obstacle) => {
-      const { x, y } = obstaclePosition(obstacle, now);
+      const { x, y } = obstaclePosition(obstacle, now, 1 + difficultyProgress * 0.7);
       const bob = Math.sin(now * 0.008 + obstacle.phase) * 1.5;
       const spriteY = y + bob;
       const centerX = x + obstacle.width / 2;
