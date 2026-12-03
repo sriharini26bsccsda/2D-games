@@ -41,6 +41,15 @@
     { x: 590, y: 445, width: 72, height: 70, platformIndex: 4, inside: false, completed: false },
     { x: 840, y: 445, width: 72, height: 70, platformIndex: 5, inside: false, completed: false }
   ];
+  const COLLECTIBLES = [
+    { type: "coin", x: 150, y: 348, size: 18, collected: false },
+    { type: "coin", x: 302, y: 483, size: 18, collected: false },
+    { type: "coin", x: 440, y: 483, size: 18, collected: false },
+    { type: "coin", x: 850, y: 342, size: 18, collected: false },
+    { type: "star", x: 83, y: 210, size: 22, collected: false },
+    { type: "star", x: 866, y: 270, size: 22, collected: false },
+    { type: "star", x: 802, y: 200, size: 22, collected: false }
+  ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -176,6 +185,9 @@
         platform.unlockAt = 0;
       }
     });
+    COLLECTIBLES.forEach((collectible) => {
+      collectible.collected = false;
+    });
     resetPlayer();
   }
 
@@ -223,6 +235,7 @@
     updatePlayer(now, delta);
     updateChallengeZones();
     if (!gameOver && !activeZone) checkObstacleCollisions(now);
+    if (!gameOver && !activeZone) checkCollectibleCollisions();
 
     if (!gameOver && !activeZone &&
       player.x + player.width >= FINISH_X &&
@@ -323,6 +336,21 @@
     if (!hit) return;
 
     loseLifeAndRespawn(now, "WATCH OUT! -1 LIFE");
+  }
+
+  function checkCollectibleCollisions() {
+    COLLECTIBLES.forEach((collectible) => {
+      if (collectible.collected) return;
+
+      const overlaps = player.x < collectible.x + collectible.size &&
+        player.x + player.width > collectible.x &&
+        player.y < collectible.y + collectible.size &&
+        player.y + player.height > collectible.y;
+      if (!overlaps) return;
+
+      collectible.collected = true;
+      score += collectible.type === "coin" ? 5 : 20;
+    });
   }
 
   function loseLifeAndRespawn(now, message) {
@@ -469,10 +497,7 @@
       if (platform.reappearAt === null) drawPlatform(platform, now);
     });
 
-    drawCollectible(82, 222, "#ffe18a", now);
-    drawCollectible(140, 290, "#71e5c1", now + 900);
-    drawCollectible(875, 282, "#ffe18a", now + 450);
-    drawCollectible(812, 212, "#8be4ff", now + 1300);
+    drawCollectibles(now);
 
     drawMovingObstacles(now);
     drawFinishLine(now);
@@ -585,22 +610,61 @@
     ctx.fill();
   }
 
-  function drawCollectible(x, y, color, now) {
-    const bob = Math.sin(now * 0.004) * 3.5;
-    const cy = y + bob;
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.beginPath();
-    ctx.arc(x, cy, 10, 0, Math.PI * 2);
-    ctx.fill();
+  function drawCollectibles(now) {
+    COLLECTIBLES.forEach((collectible) => {
+      if (collectible.collected) return;
 
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x, cy - 7);
-    ctx.lineTo(x + 6, cy);
-    ctx.lineTo(x, cy + 7);
-    ctx.lineTo(x - 6, cy);
-    ctx.closePath();
-    ctx.fill();
+      const centerX = collectible.x + collectible.size / 2;
+      const centerY = collectible.y + collectible.size / 2 + Math.sin(now * 0.004 + centerX) * 3;
+      ctx.fillStyle = collectible.type === "coin"
+        ? "rgba(255, 209, 102, 0.2)"
+        : "rgba(139, 228, 255, 0.2)";
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, collectible.size * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (collectible.type === "coin") {
+        const spin = 0.3 + 0.7 * Math.abs(Math.sin(now * 0.004));
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(spin, 1);
+        ctx.fillStyle = "#e9a934";
+        ctx.beginPath();
+        ctx.arc(0, 0, collectible.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.arc(0, 0, collectible.size * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#fff1b8";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, collectible.size * 0.25, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(now * 0.0007);
+      ctx.fillStyle = "#fff1a8";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let point = 0; point < 10; point += 1) {
+        const radius = point % 2 === 0 ? collectible.size / 2 : collectible.size * 0.22;
+        const angle = -Math.PI / 2 + point * Math.PI / 5;
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        if (point === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   function drawCloud(x, y, scale) {
