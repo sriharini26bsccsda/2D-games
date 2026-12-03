@@ -468,7 +468,7 @@
 
   function drawRunner(now) {
     const x = player.x + player.width / 2;
-    const gait = player.onGround && player.vx !== 0 ? Math.sin(now / 75) * 8 : 0;
+    const gait = player.onGround && player.vx !== 0 ? Math.sin(now / 75) * 5 : 0;
     const idleBob = player.onGround && player.vx === 0 ? Math.sin(now / 250) * 1.5 : 0;
     const y = player.y + idleBob;
 
@@ -482,11 +482,11 @@
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(x + 5, y + 40);
-    ctx.lineTo(x + 1 + gait, y + 57);
-    ctx.lineTo(x - 9 + gait, y + 67);
+    ctx.lineTo(x + gait, y + 57);
+    ctx.lineTo(x - 10 + gait, y + 67);
     ctx.moveTo(x + 8, y + 42);
-    ctx.lineTo(x + 17 - gait, y + 57);
-    ctx.lineTo(x + 28 - gait, y + 67);
+    ctx.lineTo(x + 9 - gait, y + 57);
+    ctx.lineTo(x + 7 - gait, y + 67);
     ctx.stroke();
 
     ctx.fillStyle = "#72e0c1";
