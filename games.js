@@ -212,7 +212,7 @@
     };
     startedAt = gameTime();
     feedback = null;
-    selectedIndex = -1;
+    selectedIndex = 0;
   }
 
   function randomInt(min, max) {
@@ -613,7 +613,7 @@
   }
 
   function updateDifficultyProgress() {
-    const courseProgress = player.x / (WIDTH - player.width);
+    const courseProgress = (player.x - PLAYER_START_X) / (FINISH_X - PLAYER_START_X);
     const completedZones = CHALLENGE_ZONES.filter((zone) => zone.completed).length;
     const checkpointProgress = completedZones / CHALLENGE_ZONES.length;
     difficultyProgress = Math.max(
@@ -1277,6 +1277,9 @@
       } else if (feedback === "wrong" && index === selectedIndex) {
         fill = "#a5445e";
         stroke = "#ff91a3";
+      } else if (!feedback && index === selectedIndex) {
+        fill = "rgba(100, 216, 255, 0.3)";
+        stroke = "#8be4ff";
       }
 
       roundedRect(card.x, card.y, card.width, card.height, 15, fill);
@@ -1511,16 +1514,32 @@
 
   document.addEventListener("keydown", (event) => {
     unlockAudio();
-    if (event.key === "Enter" && gameOver) {
+    const targetIsButton = event.target instanceof Element && event.target.closest("button");
+    if (event.key === "Enter" && gameOver && !targetIsButton) {
+      event.preventDefault();
       restart();
       return;
     }
 
-    if (event.target instanceof Element && event.target.closest(".game-controls")) return;
+    if (targetIsButton) return;
 
     if (paused) {
-    if (event.key === "Escape") setPaused(false);
-    return;
+      if (event.key === "Escape") setPaused(false);
+      return;
+    }
+
+    if (activeZone && !feedback &&
+      (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      selectedIndex = (selectedIndex + direction + ANSWERS.length) % ANSWERS.length;
+      return;
+    }
+
+    if (activeZone && event.key === "Enter") {
+      event.preventDefault();
+      chooseAnswer(selectedIndex);
+      return;
     }
 
     const action = movementAction(event);

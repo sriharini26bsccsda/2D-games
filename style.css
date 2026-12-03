@@ -21,7 +21,7 @@ body {
 }
 
 .game-shell {
-  width: min(100%, 1000px, calc(166.667vh - 360px));
+  width: min(100%, 1000px, calc(166.667vh - 410px));
 }
 
 .game-hud {
@@ -444,7 +444,7 @@ kbd {
   }
 }
 
-@media (max-height: 700px) and (min-width: 541px) {
+@media (max-height: 700px) {
   body {
     place-items: start center;
   }
