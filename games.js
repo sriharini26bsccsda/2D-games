@@ -13,6 +13,14 @@
     progress: document.querySelector("#hud-progress"),
     progressFill: document.querySelector("#hud-progress-fill"),
     progressLabel: document.querySelector("#hud-progress-label"),
+    endScreen: document.querySelector("#end-screen"),
+    endTitle: document.querySelector("#end-title"),
+    endMessage: document.querySelector("#end-message"),
+    endScore: document.querySelector("#end-score"),
+    endCorrect: document.querySelector("#end-correct"),
+    endCoins: document.querySelector("#end-coins"),
+    endTime: document.querySelector("#end-time"),
+    playAgain: document.querySelector("#play-again"),
     pause: document.querySelector("#pause-game"),
     resume: document.querySelector("#resume-game"),
     restart: document.querySelector("#restart-game"),
@@ -81,6 +89,7 @@
   ];
 
   let score = 0;
+  let correctAnswers = 0;
   let lives = 3;
   let streak = 0;
   let questionNumber = 1;
@@ -99,8 +108,10 @@
   let powerUpMessageUntil = 0;
   let selectedIndex = -1;
   let gameOver = false;
-  let levelFailed = false;
   let levelWon = false;
+  let failureReason = null;
+  let gameEndedAt = 0;
+  let completionTimeMs = 0;
   let difficultyProgress = 0;
   let challengeStartedAt = 0;
   let audioContext = null;
@@ -341,12 +352,15 @@
   function restart() {
     setPaused(false);
     score = 0;
+    correctAnswers = 0;
     lives = 3;
     streak = 0;
     questionNumber = 1;
     gameOver = false;
-    levelFailed = false;
     levelWon = false;
+    failureReason = null;
+    gameEndedAt = 0;
+    completionTimeMs = 0;
     difficultyProgress = 0;
     levelStartedAt = gameTime();
     feedback = null;
@@ -380,6 +394,7 @@
       powerUp.collected = false;
     });
     resetPlayer();
+    if (document.activeElement === hud.playAgain) canvas.focus();
   }
 
   function resetPlayer() {
@@ -406,6 +421,7 @@
     if (correct) {
       streak += 1;
       score += 10;
+      correctAnswers += 1;
       feedback = "correct";
       const platform = PLATFORMS[activeZone.platformIndex];
       platform.unlocked = true;
@@ -428,7 +444,8 @@
   function update(now, delta) {
     if (!gameOver && now - levelStartedAt >= LEVEL_TIME_SECONDS * 1000) {
       gameOver = true;
-      levelFailed = true;
+      failureReason = "time";
+      gameEndedAt = now;
       activeZone = null;
       feedback = null;
       inputKeys.clear();
@@ -449,6 +466,8 @@
       player.y + player.height >= GROUND_Y - 10) {
       gameOver = true;
       levelWon = true;
+      gameEndedAt = now;
+      completionTimeMs = now - levelStartedAt;
       inputKeys.clear();
       playSound("win");
       spawnParticles(player.x + player.width / 2, player.y + player.height / 2, "#ffd166", 36);
@@ -466,6 +485,8 @@
     if (feedback && now >= feedbackUntil) {
       if (lives <= 0) {
         gameOver = true;
+        failureReason = "lives";
+        gameEndedAt = now;
       } else {
         questionNumber += 1;
         feedback = null;
@@ -515,7 +536,7 @@
   }
 
   function syncHud(now) {
-    const elapsed = Math.max(0, now - levelStartedAt);
+    const elapsed = Math.max(0, (gameOver ? gameEndedAt : now) - levelStartedAt);
     const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
     const progress = Math.round(difficultyProgress * 100);
     const coinsCollected = COLLECTIBLES.filter((collectible) =>
@@ -537,12 +558,35 @@
     setHudAttribute(hud.progress, "aria-valuenow", String(progress));
     if (hud.progressFill.style.width !== `${progress}%`) hud.progressFill.style.width = `${progress}%`;
     setHudText(hud.progressLabel, `${progress}%`);
+    const wasEndScreenHidden = hud.endScreen.hidden;
+    hud.endScreen.hidden = !gameOver;
+    if (gameOver) {
+      setHudText(hud.endTitle, levelWon ? "Course complete!" : "Game over");
+      setHudText(
+        hud.endMessage,
+        levelWon
+          ? "You made it to the finish line. Great sprint!"
+          : failureReason === "time"
+            ? "Time ran out before you reached the finish."
+            : "All three lives are gone. Take a breath and sprint again."
+      );
+      setHudText(hud.endScore, String(score));
+      setHudText(hud.endCorrect, String(correctAnswers));
+      setHudText(hud.endCoins, `${coinsCollected} / ${TOTAL_COINS}`);
+      setHudText(hud.endTime, levelWon ? formatDuration(completionTimeMs) : "—");
+      if (wasEndScreenHidden) hud.playAgain.focus();
+    }
     hud.pause.textContent = paused ? "Paused" : "Pause";
     if (hud.pause.disabled !== (paused || gameOver)) hud.pause.disabled = paused || gameOver;
     if (hud.resume.disabled !== (!paused || gameOver)) hud.resume.disabled = !paused || gameOver;
     if (hud.restart.disabled) hud.restart.disabled = false;
     hud.sound.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
     hud.sound.setAttribute("aria-pressed", String(soundEnabled));
+  }
+
+  function formatDuration(milliseconds) {
+    const totalSeconds = Math.floor(milliseconds / 1000);
+    return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
   }
 
   function updatePowerUpTimers(now) {
@@ -705,7 +749,11 @@
     spawnParticles(hitX, hitY, "#ff7085", 16);
     triggerScreenFlash(now, "#ff7085", 0.25, 260);
     resetPlayer();
-    if (lives === 0) gameOver = true;
+    if (lives === 0) {
+      gameOver = true;
+      failureReason = "lives";
+      gameEndedAt = now;
+    }
   }
 
   function updatePlayer(now, delta) {
@@ -794,7 +842,6 @@
       ctx.restore();
     }
     drawScreenFlash(now);
-    if (gameOver) drawGameOver();
     if (paused) drawPauseOverlay();
     drawParticles();
   }
@@ -1181,7 +1228,7 @@
     roundedRectStroke(52, 60, 82, 22, 11);
     drawText("LEVEL 3", 93, 71, 12, "#ffe18a", "center", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
-    const elapsed = now - levelStartedAt;
+    const elapsed = (gameOver ? gameEndedAt : now) - levelStartedAt;
     const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
     const levelRemaining = Math.max(0, 1 - elapsed / (LEVEL_TIME_SECONDS * 1000));
     const clockText = `TIME  ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
@@ -1409,20 +1456,6 @@
     drawText(message, 500, 373, 15, color, "center", 800);
   }
 
-  function drawGameOver() {
-    ctx.fillStyle = "rgba(9, 14, 31, 0.72)";
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    roundedRect(292, 186, 416, 222, 24, "#202c50");
-    drawText(levelFailed ? "LEVEL FAILED" : levelWon ? "COURSE COMPLETE!" : "SPRINT OVER", 500, 252, 17, "#9db4ff", "center", 800);
-    if (levelFailed) {
-      drawText("Time ran out before you reached the finish.", 500, 290, 13, "#d3ddf8", "center", 500);
-      drawText(`Final score: ${score}`, 500, 328, 25, "#ffffff", "center", 800);
-    } else {
-      drawText(`Final score: ${score}`, 500, 305, 32, "#ffffff", "center", 800);
-    }
-    drawText("Press ENTER or click to run it back", 500, 371, 14, "#d3ddf8", "center", 500);
-  }
-
   function drawHeart(x, y, color) {
     ctx.save();
     ctx.translate(x, y);
@@ -1548,6 +1581,7 @@
   hud.resume.addEventListener("click", () => setPaused(false));
   hud.restart.addEventListener("click", restart);
   hud.sound.addEventListener("click", () => setSoundEnabled(!soundEnabled));
+  hud.playAgain.addEventListener("click", restart);
 
   syncHud(gameTime());
   requestAnimationFrame(frame);

@@ -68,15 +68,31 @@
           </div>
         </div>
       </section>
-      <canvas
-        id="game"
-        width="1000"
-        height="600"
-        tabindex="0"
-        aria-label="Math Sprint Level 3. Move with the arrow keys or A and D, jump with Space, and select answers with keys 1 through 4 or by clicking."
-      >
-        Your browser does not support HTML5 Canvas.
-      </canvas>
+      <div class="game-stage">
+        <canvas
+          id="game"
+          width="1000"
+          height="600"
+          tabindex="0"
+          aria-label="Math Sprint Level 3. Move with the arrow keys or A and D, jump with Space, and select answers with keys 1 through 4 or by clicking."
+        >
+          Your browser does not support HTML5 Canvas.
+        </canvas>
+        <section id="end-screen" class="end-screen" aria-labelledby="end-title" aria-live="assertive" hidden>
+          <div class="end-card">
+            <span class="level-badge">LEVEL 03</span>
+            <h2 id="end-title">Course complete!</h2>
+            <p id="end-message">You made it to the finish line. Great sprint!</p>
+            <div class="end-stats">
+              <div><span>Final score</span><strong id="end-score">0</strong></div>
+              <div><span>Correct answers</span><strong id="end-correct">0</strong></div>
+              <div><span>Coins collected</span><strong id="end-coins">0 / 4</strong></div>
+              <div><span>Completion time</span><strong id="end-time">0:00</strong></div>
+            </div>
+            <button id="play-again" class="play-again" type="button">Play Again</button>
+          </div>
+        </section>
+      </div>
       <p class="game-help">
         Move with <kbd>←</kbd>/<kbd>→</kbd> or <kbd>A</kbd>/<kbd>D</kbd>
         <span aria-hidden="true">·</span>
