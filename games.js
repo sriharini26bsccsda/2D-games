@@ -16,11 +16,11 @@
   const PLAYER_HEIGHT = 70;
   const PLAYER_START_X = 112;
   const PLATFORMS = [
-    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "x", pattern: "sine", min: 26, max: 66, speed: 0.00065, phase: -Math.PI / 2 },
     { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null },
     { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff", fragile: true, disappearAt: null, reappearAt: null },
     { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de", fragile: true, disappearAt: null, reappearAt: null },
-    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "y", pattern: "sine", min: 272, max: 320, speed: 0.0008, phase: -Math.PI / 2 },
     { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null }
   ];
   const GROUND_AREAS = [
@@ -61,7 +61,8 @@
     height: PLAYER_HEIGHT,
     vx: 0,
     vy: 0,
-    onGround: true
+    onGround: true,
+    platform: null
   };
 
   function makeQuestion() {
@@ -144,6 +145,7 @@
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
+    player.platform = null;
     inputKeys.clear();
   }
 
@@ -190,6 +192,14 @@
 
   function updatePlatforms(now) {
     PLATFORMS.forEach((platform) => {
+      platform.previousX = platform.x;
+      platform.previousY = platform.y;
+      if (platform.axis) {
+        const position = obstaclePosition(platform, now);
+        platform.x = position.x;
+        platform.y = position.y;
+      }
+
       if (platform.disappearAt !== null && now >= platform.disappearAt) {
         platform.disappearAt = null;
         platform.reappearAt = now + PLATFORM_REAPPEAR_MS;
@@ -233,10 +243,23 @@
   function updatePlayer(now, delta) {
     if (gameOver) return;
 
+    if (player.platform) {
+      if (player.platform.reappearAt !== null) {
+        player.platform = null;
+      } else {
+        player.x += player.platform.x - player.platform.previousX;
+        player.y = player.platform.y - player.height;
+      }
+    }
+
     const seconds = delta / 1000;
     const direction = Number(inputKeys.has("right")) - Number(inputKeys.has("left"));
     player.vx = direction * MOVE_SPEED;
     player.x = Math.max(0, Math.min(WIDTH - player.width, player.x + player.vx * seconds));
+    if (player.platform &&
+      (player.x + player.width <= player.platform.x || player.x >= player.platform.x + player.platform.width)) {
+      player.platform = null;
+    }
 
     const previousBottom = player.y + player.height;
     player.vy += GRAVITY * seconds;
@@ -267,6 +290,7 @@
         player.y = landingY - player.height;
         player.vy = 0;
         player.onGround = true;
+        player.platform = landingPlatform;
         if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
           landingPlatform.disappearAt = now + PLATFORM_WARNING_MS;
         }
@@ -738,6 +762,7 @@
       if (action === "jump" && !event.repeat && player.onGround && !gameOver) {
         player.vy = -JUMP_SPEED;
         player.onGround = false;
+        player.platform = null;
       }
       inputKeys.add(action);
       return;
