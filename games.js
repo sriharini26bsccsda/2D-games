@@ -16,12 +16,12 @@
   const PLAYER_HEIGHT = 70;
   const PLAYER_START_X = 112;
   const PLATFORMS = [
-    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "x", pattern: "sine", min: 26, max: 66, speed: 0.00065, phase: -Math.PI / 2 },
+    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "x", pattern: "sine", min: 26, max: 66, speed: 0.00065, phase: -Math.PI / 2, locked: true, unlocked: false, lockSymbol: "+", unlockAt: 0 },
     { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null },
     { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff", fragile: true, disappearAt: null, reappearAt: null },
     { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de", fragile: true, disappearAt: null, reappearAt: null },
-    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "y", pattern: "sine", min: 272, max: 320, speed: 0.0008, phase: -Math.PI / 2 },
-    { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null }
+    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "y", pattern: "sine", min: 272, max: 320, speed: 0.0008, phase: -Math.PI / 2, locked: true, unlocked: false, lockSymbol: "×", unlockAt: 0 },
+    { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null, locked: true, unlocked: false, lockSymbol: "÷", unlockAt: 0 }
   ];
   const GROUND_AREAS = [
     { x: 0, width: 238, trim: "#62e2b0" },
@@ -35,9 +35,9 @@
     { axis: "x", pattern: "sine", x: 680, y: 364, width: 30, height: 22, min: 680, max: 744, speed: 0.002, phase: 1.2 }
   ];
   const CHALLENGE_ZONES = [
-    { x: 300, y: 445, width: 72, height: 70, inside: false },
-    { x: 590, y: 445, width: 72, height: 70, inside: false },
-    { x: 840, y: 445, width: 72, height: 70, inside: false }
+    { x: 158, y: 445, width: 72, height: 70, platformIndex: 0, inside: false, completed: false },
+    { x: 590, y: 445, width: 72, height: 70, platformIndex: 4, inside: false, completed: false },
+    { x: 840, y: 445, width: 72, height: 70, platformIndex: 5, inside: false, completed: false }
   ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
@@ -157,10 +157,15 @@
     obstacleHitUntil = 0;
     CHALLENGE_ZONES.forEach((zone) => {
       zone.inside = false;
+      zone.completed = false;
     });
     PLATFORMS.forEach((platform) => {
       platform.disappearAt = null;
       platform.reappearAt = null;
+      if (platform.locked) {
+        platform.unlocked = false;
+        platform.unlockAt = 0;
+      }
     });
     resetPlayer();
   }
@@ -184,6 +189,10 @@
       streak += 1;
       score += 10;
       feedback = "correct";
+      const platform = PLATFORMS[activeZone.platformIndex];
+      platform.unlocked = true;
+      platform.unlockAt = performance.now();
+      activeZone.completed = true;
     } else {
       streak = 0;
       lives -= 1;
@@ -250,7 +259,7 @@
         zone.inside = false;
       } else if (!zone.inside) {
         zone.inside = true;
-        if (!activeZone && !enteredZone) enteredZone = zone;
+        if (!zone.completed && !activeZone && !enteredZone) enteredZone = zone;
       }
     });
 
@@ -324,7 +333,7 @@
       let landingPlatform = null;
       const surfaces = [
         ...PLATFORMS
-          .filter((platform) => platform.reappearAt === null)
+          .filter((platform) => platform.reappearAt === null && (!platform.locked || platform.unlocked))
           .map((platform) => ({ x: platform.x, width: platform.width, y: platform.y, platform })),
         ...GROUND_AREAS.map((area) => ({ x: area.x, width: area.width, y: GROUND_Y }))
       ];
@@ -572,8 +581,10 @@
     ctx.fill();
   }
 
-  function drawPlatform({ x, y, width, top, body, shine, disappearAt }, now) {
+  function drawPlatform(platform, now) {
+    const { x, y, width, top, body, shine, disappearAt } = platform;
     const warning = disappearAt !== null;
+    const locked = platform.locked && !platform.unlocked;
     const timeLeft = warning ? disappearAt - now : PLATFORM_WARNING_MS;
     const opacity = warning && timeLeft < 500
       ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now * 0.035))
@@ -582,14 +593,36 @@
     ctx.save();
     ctx.globalAlpha = opacity;
     roundedRect(x + 5, y + 15, width, 18, 9, "rgba(29, 34, 87, 0.24)");
-    roundedRect(x, y + 7, width, 18, 8, body);
-    roundedRect(x, y, width, 12, 6, top);
-    roundedRect(x + 13, y + 2, Math.max(20, width * 0.32), 3, 2, shine);
+    roundedRect(x, y + 7, width, 18, 8, locked ? "#514b66" : body);
+    roundedRect(x, y, width, 12, 6, locked ? "#8b839b" : top);
+    roundedRect(x + 13, y + 2, Math.max(20, width * 0.32), 3, 2, locked ? "#b4adc4" : shine);
     ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
     ctx.beginPath();
     ctx.arc(x + width - 18, y + 7, 2, 0, Math.PI * 2);
     ctx.fill();
-    if (warning) drawText("!", x + width / 2, y - 13, 11, "#ffd166", "center", 900);
+
+    if (platform.locked) {
+      const centerX = x + width / 2;
+      const centerY = y + 14;
+      const badgeColor = locked ? "#392d55" : "#176c5a";
+      const badgeText = `${platform.lockSymbol} ${locked ? "LOCK" : "OPEN"}`;
+
+      if (platform.unlocked) {
+        const remaining = Math.max(0, 1 - (now - platform.unlockAt) / 1000);
+        if (remaining > 0) {
+          ctx.strokeStyle = `rgba(130, 246, 207, ${remaining.toFixed(2)})`;
+          ctx.lineWidth = 2 + remaining * 2;
+          ctx.beginPath();
+          ctx.ellipse(centerX, centerY, width / 2 + 6 + (1 - remaining) * 12, 19 + (1 - remaining) * 8, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      roundedRect(centerX - 31, y + 5, 62, 18, 8, badgeColor);
+      drawText(badgeText, centerX, centerY, 9, locked ? "#ffe18a" : "#d9fff0", "center", 800);
+    }
+
+    if (warning) drawText("!", x + width - 10, y - 13, 11, "#ffd166", "center", 900);
     ctx.restore();
   }
 
