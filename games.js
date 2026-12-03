@@ -3,6 +3,21 @@
 
   const canvas = document.querySelector("#game");
   const ctx = canvas.getContext("2d");
+  const hud = {
+    score: document.querySelector("#hud-score"),
+    timer: document.querySelector("#hud-timer"),
+    lives: document.querySelector("#hud-lives"),
+    coins: document.querySelector("#hud-coins"),
+    round: document.querySelector("#hud-round"),
+    question: document.querySelector("#hud-question"),
+    progress: document.querySelector("#hud-progress"),
+    progressFill: document.querySelector("#hud-progress-fill"),
+    progressLabel: document.querySelector("#hud-progress-label"),
+    pause: document.querySelector("#pause-game"),
+    resume: document.querySelector("#resume-game"),
+    restart: document.querySelector("#restart-game"),
+    sound: document.querySelector("#toggle-sound")
+  };
   const WIDTH = canvas.width;
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
@@ -57,6 +72,7 @@
     { type: "extraJump", x: 694, y: 480, size: 26, collected: false },
     { type: "shield", x: 900, y: 340, size: 26, collected: false }
   ];
+  const TOTAL_COINS = COLLECTIBLES.filter((collectible) => collectible.type === "coin").length;
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -93,6 +109,11 @@
   let screenFlashStartedAt = 0;
   let screenFlashStrength = 0;
   let screenFlashColor = "#ffffff";
+  let soundEnabled = true;
+  let paused = false;
+  let pauseStartedAt = 0;
+  let pausedGameTime = 0;
+  let gameTimeOffset = 0;
   let lastFrame = 0;
   const inputKeys = new Set();
   const player = {
@@ -178,7 +199,7 @@
       answer,
       options: shuffle([...options])
     };
-    startedAt = performance.now();
+    startedAt = gameTime();
     feedback = null;
     selectedIndex = -1;
   }
@@ -191,6 +212,10 @@
     if (audioContext) return;
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
     if (AudioContextConstructor) audioContext = new AudioContextConstructor();
+  }
+
+  function gameTime() {
+    return performance.now() - gameTimeOffset;
   }
 
   function playTone(startFrequency, endFrequency, duration, waveform, delay) {
@@ -210,7 +235,7 @@
   }
 
   function playSound(effect) {
-    if (!audioContext) return;
+    if (!soundEnabled || !audioContext) return;
     if (audioContext.state === "suspended") {
       audioContext.resume().then(() => playSound(effect)).catch((error) => {
         console.error("Could not resume game audio", error);
@@ -314,6 +339,7 @@
   }
 
   function restart() {
+    setPaused(false);
     score = 0;
     lives = 3;
     streak = 0;
@@ -322,7 +348,7 @@
     levelFailed = false;
     levelWon = false;
     difficultyProgress = 0;
-    levelStartedAt = performance.now();
+    levelStartedAt = gameTime();
     feedback = null;
     activeZone = null;
     obstacleHitUntil = 0;
@@ -371,7 +397,7 @@
   function chooseAnswer(index) {
     if (gameOver || !activeZone || feedback || index < 0 || index >= question.options.length) return;
 
-    const now = performance.now();
+    const now = gameTime();
     const answerCard = ANSWERS[index];
     const particleX = answerCard.x + answerCard.width / 2;
     const particleY = answerCard.y + answerCard.height / 2;
@@ -383,7 +409,7 @@
       feedback = "correct";
       const platform = PLATFORMS[activeZone.platformIndex];
       platform.unlocked = true;
-      platform.unlockAt = performance.now();
+      platform.unlockAt = now;
       activeZone.completed = true;
       playSound("correct");
       spawnParticles(particleX, particleY, "#82f6cf", 16);
@@ -450,6 +476,73 @@
 
     updateParticles(delta);
     draw(now, delta);
+  }
+
+  function setPaused(nextPaused) {
+    if ((gameOver && nextPaused) || paused === nextPaused) return;
+
+    if (nextPaused) {
+      paused = true;
+      pauseStartedAt = performance.now();
+      pausedGameTime = pauseStartedAt - gameTimeOffset;
+      inputKeys.clear();
+    } else {
+      gameTimeOffset += performance.now() - pauseStartedAt;
+      paused = false;
+      lastFrame = performance.now();
+      inputKeys.clear();
+    }
+  }
+
+  function setSoundEnabled(enabled) {
+    soundEnabled = enabled;
+    if (enabled) unlockAudio();
+
+    if (audioContext && audioContext.state !== (enabled ? "running" : "suspended")) {
+      const audioAction = enabled ? audioContext.resume() : audioContext.suspend();
+      audioAction.catch((error) => {
+        console.error(`Could not ${enabled ? "resume" : "pause"} game audio`, error);
+      });
+    }
+  }
+
+  function setHudText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function setHudAttribute(element, attribute, value) {
+    if (element.getAttribute(attribute) !== value) element.setAttribute(attribute, value);
+  }
+
+  function syncHud(now) {
+    const elapsed = Math.max(0, now - levelStartedAt);
+    const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
+    const progress = Math.round(difficultyProgress * 100);
+    const coinsCollected = COLLECTIBLES.filter((collectible) =>
+      collectible.type === "coin" && collectible.collected
+    ).length;
+    const lifeIcons = Array.from({ length: 3 }, (_, index) => index < lives ? "♥" : "♡").join(" ");
+    const questionText = gameOver
+      ? levelWon ? "Course complete!" : "Run ended — try again!"
+      : activeZone && question ? question.text : "Find a glowing Math Zone to reveal a question.";
+
+    setHudText(hud.score, String(score));
+    setHudText(hud.timer, `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`);
+    setHudText(hud.lives, lifeIcons);
+    setHudAttribute(hud.lives, "aria-label", `${Math.max(0, lives)} ${lives === 1 ? "life" : "lives"} remaining`);
+    setHudText(hud.coins, `${coinsCollected} / ${TOTAL_COINS}`);
+    setHudText(hud.round, activeZone ? `Round ${questionNumber} · solve to unlock` : "Next math challenge");
+    setHudText(hud.question, questionText);
+    hud.timer.classList.toggle("is-warning", secondsLeft <= 20);
+    setHudAttribute(hud.progress, "aria-valuenow", String(progress));
+    if (hud.progressFill.style.width !== `${progress}%`) hud.progressFill.style.width = `${progress}%`;
+    setHudText(hud.progressLabel, `${progress}%`);
+    hud.pause.textContent = paused ? "Paused" : "Pause";
+    if (hud.pause.disabled !== (paused || gameOver)) hud.pause.disabled = paused || gameOver;
+    if (hud.resume.disabled !== (!paused || gameOver)) hud.resume.disabled = !paused || gameOver;
+    if (hud.restart.disabled) hud.restart.disabled = false;
+    hud.sound.textContent = `Sound: ${soundEnabled ? "On" : "Off"}`;
+    hud.sound.setAttribute("aria-pressed", String(soundEnabled));
   }
 
   function updatePowerUpTimers(now) {
@@ -702,7 +795,16 @@
     }
     drawScreenFlash(now);
     if (gameOver) drawGameOver();
+    if (paused) drawPauseOverlay();
     drawParticles();
+  }
+
+  function drawPauseOverlay() {
+    ctx.fillStyle = "rgba(9, 14, 31, 0.62)";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    roundedRect(354, 230, 292, 132, 22, "#202c50");
+    drawText("PAUSED", 500, 280, 25, "#ffffff", "center", 800);
+    drawText("Choose Resume when you're ready.", 500, 320, 13, "#d3ddf8", "center", 500);
   }
 
   function drawBackground(now) {
@@ -1356,9 +1458,12 @@
   }
 
   function frame(now) {
-    const delta = Math.min(now - lastFrame, 50);
+    const delta = paused ? 0 : Math.min(now - lastFrame, 50);
     lastFrame = now;
-    update(now, delta);
+    const gameNow = paused ? pausedGameTime : now - gameTimeOffset;
+    if (paused) draw(gameNow, 0);
+    else update(gameNow, delta);
+    syncHud(gameNow);
     requestAnimationFrame(frame);
   }
 
@@ -1378,12 +1483,19 @@
       return;
     }
 
+    if (event.target instanceof Element && event.target.closest(".game-controls")) return;
+
+    if (paused) {
+    if (event.key === "Escape") setPaused(false);
+    return;
+    }
+
     const action = movementAction(event);
     if (action) {
       event.preventDefault();
       if (activeZone) return;
       if (action === "jump" && !event.repeat && !gameOver) {
-        const now = performance.now();
+        const now = gameTime();
         if (player.onGround) {
           player.vy = -JUMP_SPEED;
           player.onGround = false;
@@ -1423,6 +1535,7 @@
       restart();
       return;
     }
+    if (paused) return;
 
     const index = ANSWERS.findIndex((card) =>
       x >= card.x && x <= card.x + card.width &&
@@ -1431,5 +1544,11 @@
     chooseAnswer(index);
   });
 
+  hud.pause.addEventListener("click", () => setPaused(true));
+  hud.resume.addEventListener("click", () => setPaused(false));
+  hud.restart.addEventListener("click", restart);
+  hud.sound.addEventListener("click", () => setSoundEnabled(!soundEnabled));
+
+  syncHud(gameTime());
   requestAnimationFrame(frame);
 })();

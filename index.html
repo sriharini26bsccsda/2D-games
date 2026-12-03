@@ -11,6 +11,63 @@
   <body>
     <main class="game-shell">
       <h1 class="visually-hidden">Math Sprint Level 3</h1>
+      <section class="game-hud" aria-label="Level status and controls">
+        <div class="hud-toolbar">
+          <div class="game-brand">
+            <span class="level-badge">LEVEL 03</span>
+            <h2>Math Sprint</h2>
+          </div>
+          <div class="game-controls" role="group" aria-label="Game controls">
+            <button id="pause-game" type="button">Pause</button>
+            <button id="resume-game" type="button" disabled>Resume</button>
+            <button id="restart-game" type="button">Restart</button>
+            <button id="toggle-sound" type="button" aria-pressed="true">Sound: On</button>
+          </div>
+        </div>
+
+        <div class="hud-stats" aria-label="Current game stats">
+          <div class="hud-stat">
+            <span class="hud-label">Score</span>
+            <strong id="hud-score">0</strong>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Time</span>
+            <strong id="hud-timer">2:00</strong>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Lives</span>
+            <strong id="hud-lives" aria-label="3 lives remaining">♥ ♥ ♥</strong>
+          </div>
+          <div class="hud-stat">
+            <span class="hud-label">Coins</span>
+            <strong id="hud-coins">0 / 4</strong>
+          </div>
+        </div>
+
+        <div class="hud-details">
+          <div class="question-status">
+            <span class="hud-label" id="hud-round">Next math challenge</span>
+            <strong id="hud-question" aria-live="polite">Find a glowing Math Zone to reveal a question.</strong>
+          </div>
+          <div class="course-progress">
+            <div class="progress-label">
+              <span class="hud-label">Course progress</span>
+              <strong id="hud-progress-label">0%</strong>
+            </div>
+            <div
+              id="hud-progress"
+              class="progress-track"
+              role="progressbar"
+              aria-label="Course progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <span id="hud-progress-fill"></span>
+            </div>
+          </div>
+        </div>
+      </section>
       <canvas
         id="game"
         width="1000"
