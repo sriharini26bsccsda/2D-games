@@ -13,6 +13,10 @@
     progress: document.querySelector("#hud-progress"),
     progressFill: document.querySelector("#hud-progress-fill"),
     progressLabel: document.querySelector("#hud-progress-label"),
+    levelBadge: document.querySelector("#hud-level-badge"),
+    endLevelBadge: document.querySelector("#end-level-badge"),
+    levelSelect: document.querySelector("#level-select"),
+    gameScreen: document.querySelector("#game-screen"),
     endScreen: document.querySelector("#end-screen"),
     endTitle: document.querySelector("#end-title"),
     endMessage: document.querySelector("#end-message"),
@@ -21,6 +25,8 @@
     endCoins: document.querySelector("#end-coins"),
     endTime: document.querySelector("#end-time"),
     playAgain: document.querySelector("#play-again"),
+    chooseLevel: document.querySelector("#choose-level"),
+    levelMenu: document.querySelector("#level-menu"),
     pause: document.querySelector("#pause-game"),
     resume: document.querySelector("#resume-game"),
     restart: document.querySelector("#restart-game"),
@@ -30,6 +36,11 @@
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
   const LEVEL_TIME_SECONDS = 120;
+  const LEVEL_SETTINGS = {
+    1: { title: "Beginner", timeLimit: 180, roundTime: 30 },
+    2: { title: "Intermediate", timeLimit: 150, roundTime: 24 },
+    3: { title: "Advanced", timeLimit: LEVEL_TIME_SECONDS, roundTime: ROUND_SECONDS }
+  };
   const POWERUP_DURATION_MS = 8000;
   const FINISH_X = 950;
   const GROUND_Y = 515;
@@ -122,6 +133,8 @@
   let screenFlashColor = "#ffffff";
   let soundEnabled = true;
   let paused = false;
+  let inLevelSelection = true;
+  let selectedLevel = 3;
   let pauseStartedAt = 0;
   let pausedGameTime = 0;
   let gameTimeOffset = 0;
@@ -141,6 +154,11 @@
   };
 
   function makeQuestion() {
+    if (selectedLevel < 3) {
+      makeIntroQuestion(selectedLevel);
+      return;
+    }
+
     const operation = randomInt(0, difficultyProgress >= 0.55 ? 6 : 5);
     const factorMax = 9 + Math.round(3 * difficultyProgress);
     const quotientMax = 9 + Math.round(3 * difficultyProgress);
@@ -196,6 +214,64 @@
       const subtractor = randomInt(2, 15 + Math.round(5 * difficultyProgress));
       answer = left + factor * quotient - subtractor;
       text = `${left} + ${factor} × ${divisor * quotient} ÷ ${divisor} − ${subtractor}`;
+    }
+
+    const options = new Set([answer]);
+    while (options.size < 4) {
+      const offset = randomInt(-12, 12);
+      const candidate = answer + (offset === 0 ? 13 : offset);
+      if (candidate >= 0) options.add(candidate);
+    }
+
+    question = {
+      text,
+      answer,
+      options: shuffle([...options])
+    };
+    startedAt = gameTime();
+    feedback = null;
+    selectedIndex = 0;
+  }
+
+  function makeIntroQuestion(level) {
+    let answer;
+    let text;
+
+    if (level === 1) {
+      if (randomInt(0, 1) === 0) {
+        const left = randomInt(2, 20);
+        const right = randomInt(1, 20);
+        answer = left + right;
+        text = `${left} + ${right}`;
+      } else {
+        const left = randomInt(5, 20);
+        const right = randomInt(1, left);
+        answer = left - right;
+        text = `${left} − ${right}`;
+      }
+    } else {
+      const operation = randomInt(0, 3);
+      if (operation === 0) {
+        const left = randomInt(10, 40);
+        const right = randomInt(2, 20);
+        answer = left + right;
+        text = `${left} + ${right}`;
+      } else if (operation === 1) {
+        const left = randomInt(20, 50);
+        const right = randomInt(1, left);
+        answer = left - right;
+        text = `${left} − ${right}`;
+      } else if (operation === 2) {
+        const left = randomInt(2, 9);
+        const right = randomInt(2, 9);
+        answer = left * right;
+        text = `${left} × ${right}`;
+      } else {
+        const divisor = randomInt(2, 9);
+        const quotient = randomInt(2, 9);
+        answer = quotient;
+        text = `${divisor * quotient} ÷ ${divisor}`;
+      }
     }
 
     const options = new Set([answer]);
@@ -397,6 +473,28 @@
     if (document.activeElement === hud.playAgain) canvas.focus();
   }
 
+  function startLevel(level) {
+    if (!Number.isInteger(level) || !LEVEL_SETTINGS[level]) {
+      throw new RangeError(`Unknown Math Sprint level: ${level}`);
+    }
+
+    selectedLevel = level;
+    inLevelSelection = false;
+    hud.levelSelect.hidden = true;
+    hud.gameScreen.hidden = false;
+    restart();
+    canvas.focus();
+  }
+
+  function openLevelSelection() {
+    setPaused(false);
+    restart();
+    inLevelSelection = true;
+    hud.gameScreen.hidden = true;
+    hud.levelSelect.hidden = false;
+    hud.levelSelect.querySelector("[data-start-level]").focus();
+  }
+
   function resetPlayer() {
     player.x = PLAYER_START_X;
     player.y = GROUND_Y - player.height;
@@ -442,7 +540,8 @@
   }
 
   function update(now, delta) {
-    if (!gameOver && now - levelStartedAt >= LEVEL_TIME_SECONDS * 1000) {
+    const levelSettings = LEVEL_SETTINGS[selectedLevel];
+    if (!gameOver && now - levelStartedAt >= levelSettings.timeLimit * 1000) {
       gameOver = true;
       failureReason = "time";
       gameEndedAt = now;
@@ -475,7 +574,8 @@
       triggerScreenFlash(now, "#fff1a8", 0.28, 380);
     }
 
-    if (!gameOver && activeZone && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
+    if (!gameOver && activeZone && !feedback &&
+      (now - startedAt) / 1000 >= levelSettings.roundTime) {
       lives -= 1;
       streak = 0;
       feedback = "time";
@@ -536,8 +636,9 @@
   }
 
   function syncHud(now) {
+    const levelSettings = LEVEL_SETTINGS[selectedLevel];
     const elapsed = Math.max(0, (gameOver ? gameEndedAt : now) - levelStartedAt);
-    const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
+    const secondsLeft = Math.max(0, Math.ceil(levelSettings.timeLimit - elapsed / 1000));
     const progress = Math.round(difficultyProgress * 100);
     const coinsCollected = COLLECTIBLES.filter((collectible) =>
       collectible.type === "coin" && collectible.collected
@@ -552,6 +653,8 @@
     setHudText(hud.lives, lifeIcons);
     setHudAttribute(hud.lives, "aria-label", `${Math.max(0, lives)} ${lives === 1 ? "life" : "lives"} remaining`);
     setHudText(hud.coins, `${coinsCollected} / ${TOTAL_COINS}`);
+    setHudText(hud.levelBadge, `LEVEL 0${selectedLevel}`);
+    setHudText(hud.endLevelBadge, `LEVEL 0${selectedLevel}`);
     setHudText(hud.round, activeZone ? `Round ${questionNumber} · solve to unlock` : "Next math challenge");
     setHudText(hud.question, questionText);
     hud.timer.classList.toggle("is-warning", secondsLeft <= 20);
@@ -1226,11 +1329,12 @@
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = "rgba(255, 225, 138, 0.65)";
     roundedRectStroke(52, 60, 82, 22, 11);
-    drawText("LEVEL 3", 93, 71, 12, "#ffe18a", "center", 800);
+    drawText(`LEVEL ${selectedLevel}`, 93, 71, 12, "#ffe18a", "center", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
     const elapsed = (gameOver ? gameEndedAt : now) - levelStartedAt;
-    const secondsLeft = Math.max(0, Math.ceil(LEVEL_TIME_SECONDS - elapsed / 1000));
-    const levelRemaining = Math.max(0, 1 - elapsed / (LEVEL_TIME_SECONDS * 1000));
+    const levelTimeLimit = LEVEL_SETTINGS[selectedLevel].timeLimit;
+    const secondsLeft = Math.max(0, Math.ceil(levelTimeLimit - elapsed / 1000));
+    const levelRemaining = Math.max(0, 1 - elapsed / (levelTimeLimit * 1000));
     const clockText = `TIME  ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
     drawText(clockText, 681, 64, 15, secondsLeft <= 20 ? "#ff8795" : "#ffe18a", "center", 800);
     drawText(`ROUND  ${questionNumber}`, 784, 54, 13, "#c8d5fa", "center", 700);
@@ -1244,7 +1348,10 @@
     roundedRect(54, 101, 892 * levelRemaining, 7, 4, levelRemaining < 0.2 ? "#ff7085" : "#71e5c1");
 
     if (activeZone) {
-      const questionRemaining = Math.max(0, 1 - (now - startedAt) / (ROUND_SECONDS * 1000));
+      const questionRemaining = Math.max(
+        0,
+        1 - (now - startedAt) / (LEVEL_SETTINGS[selectedLevel].roundTime * 1000)
+      );
       roundedRect(54, 113, 892, 5, 3, "rgba(13, 20, 45, 0.5)");
       roundedRect(54, 113, 892 * questionRemaining, 5, 3, questionRemaining < 0.25 ? "#ff9baa" : "#9bc5ff");
     }
@@ -1494,6 +1601,12 @@
   }
 
   function frame(now) {
+    if (inLevelSelection) {
+      lastFrame = now;
+      requestAnimationFrame(frame);
+      return;
+    }
+
     const delta = paused ? 0 : Math.min(now - lastFrame, 50);
     lastFrame = now;
     const gameNow = paused ? pausedGameTime : now - gameTimeOffset;
@@ -1596,6 +1709,11 @@
     chooseAnswer(index);
   });
 
+  hud.levelSelect.querySelectorAll("[data-start-level]").forEach((button) => {
+    button.addEventListener("click", () => startLevel(Number(button.dataset.startLevel)));
+  });
+  hud.levelMenu.addEventListener("click", openLevelSelection);
+  hud.chooseLevel.addEventListener("click", openLevelSelection);
   hud.pause.addEventListener("click", () => setPaused(true));
   hud.resume.addEventListener("click", () => setPaused(false));
   hud.restart.addEventListener("click", restart);

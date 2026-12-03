@@ -5,19 +5,51 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#10172f">
-    <title>Math Sprint Level 3</title>
+    <title>Math Sprint</title>
     <link rel="stylesheet" href="style.css">
   </head>
   <body>
     <main class="game-shell">
-      <h1 class="visually-hidden">Math Sprint Level 3</h1>
+      <h1 class="visually-hidden">Math Sprint</h1>
+      <section id="level-select" class="level-select" aria-labelledby="selection-title">
+        <span class="level-badge">MATH ADVENTURE</span>
+        <h2 id="selection-title">Choose your level</h2>
+        <p class="selection-intro">Pick a course and sprint your way to the finish!</p>
+        <div class="level-grid" role="group" aria-label="Available levels">
+          <button class="level-card" type="button" data-start-level="1">
+            <span class="selection-number" aria-hidden="true">01</span>
+            <strong>Level 1</strong>
+            <span class="selection-difficulty">Beginner</span>
+            <span class="selection-description">Warm up with simple addition and subtraction.</span>
+            <span class="selection-cta">Start Level <span aria-hidden="true">→</span></span>
+          </button>
+          <button class="level-card" type="button" data-start-level="2">
+            <span class="selection-number" aria-hidden="true">02</span>
+            <strong>Level 2</strong>
+            <span class="selection-difficulty">Intermediate</span>
+            <span class="selection-description">Build your skills with all four operations.</span>
+            <span class="selection-cta">Start Level <span aria-hidden="true">→</span></span>
+          </button>
+          <button class="level-card level-card-advanced" type="button" data-start-level="3">
+            <span class="selection-number" aria-hidden="true">03</span>
+            <strong>Level 3</strong>
+            <span class="selection-difficulty">Advanced</span>
+            <span class="selection-description">Take on the original Math Sprint challenge.</span>
+            <span class="selection-cta">Start Level <span aria-hidden="true">→</span></span>
+          </button>
+        </div>
+        <p class="selection-hint">Every level has the same course. Your math challenge grows with you.</p>
+      </section>
+
+      <div id="game-screen" hidden>
       <section class="game-hud" aria-label="Level status and controls">
         <div class="hud-toolbar">
           <div class="game-brand">
-            <span class="level-badge">LEVEL 03</span>
+            <span id="hud-level-badge" class="level-badge">LEVEL 03</span>
             <h2>Math Sprint</h2>
           </div>
           <div class="game-controls" role="group" aria-label="Game controls">
+            <button id="level-menu" type="button">Levels</button>
             <button id="pause-game" type="button">Pause</button>
             <button id="resume-game" type="button" disabled>Resume</button>
             <button id="restart-game" type="button">Restart</button>
@@ -74,13 +106,13 @@
           width="1000"
           height="600"
           tabindex="0"
-          aria-label="Math Sprint Level 3. Move with the arrow keys or A and D, jump with Space, and choose answers with the left and right arrows then Enter, keys 1 through 4, or by clicking."
+          aria-label="Math Sprint. Move with the arrow keys or A and D, jump with Space, and choose answers with the left and right arrows then Enter, keys 1 through 4, or by clicking."
         >
           Your browser does not support HTML5 Canvas.
         </canvas>
         <section id="end-screen" class="end-screen" aria-labelledby="end-title" aria-live="assertive" hidden>
           <div class="end-card">
-            <span class="level-badge">LEVEL 03</span>
+            <span id="end-level-badge" class="level-badge">LEVEL 03</span>
             <h2 id="end-title">Course complete!</h2>
             <p id="end-message">You made it to the finish line. Great sprint!</p>
             <div class="end-stats">
@@ -90,6 +122,7 @@
               <div><span>Completion time</span><strong id="end-time">0:00</strong></div>
             </div>
             <button id="play-again" class="play-again" type="button">Play Again</button>
+            <button id="choose-level" class="choose-level" type="button">Choose Another Level</button>
           </div>
         </section>
       </div>
@@ -101,6 +134,7 @@
         Choose answers with <kbd>←</kbd>/<kbd>→</kbd> then <kbd>Enter</kbd>,
         <kbd>1</kbd>–<kbd>4</kbd>, or tap a choice
       </p>
+      </div>
     </main>
     <script src="games.js" defer></script>
   </body>

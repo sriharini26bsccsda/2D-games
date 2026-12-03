@@ -24,6 +24,142 @@ body {
   width: min(100%, 1000px, calc(166.667vh - 410px));
 }
 
+.level-select {
+  display: grid;
+  justify-items: center;
+  padding: clamp(24px, 5vw, 48px);
+  border: 1px solid rgba(172, 194, 255, 0.2);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(107, 124, 226, 0.2), transparent 58%),
+    linear-gradient(145deg, rgba(33, 45, 83, 0.98), rgba(19, 27, 55, 0.98));
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.32);
+  text-align: center;
+}
+
+.level-select h2 {
+  margin: 14px 0 4px;
+  color: #f5f7ff;
+  font-size: clamp(28px, 5vw, 42px);
+  letter-spacing: -0.04em;
+}
+
+.selection-intro {
+  margin: 0;
+  color: #bdc9e8;
+  font-size: 15px;
+}
+
+.level-grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 30px 0 18px;
+}
+
+.level-card {
+  display: flex;
+  min-width: 0;
+  min-height: 238px;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 20px;
+  border: 1px solid rgba(186, 204, 255, 0.18);
+  border-radius: 18px;
+  color: #e6ecff;
+  background: linear-gradient(160deg, rgba(42, 54, 94, 0.95), rgba(26, 36, 69, 0.95));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.level-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(139, 228, 255, 0.72);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+}
+
+.level-card:focus-visible {
+  outline: 3px solid #8be4ff;
+  outline-offset: 3px;
+}
+
+.level-card-advanced {
+  border-color: rgba(255, 225, 138, 0.36);
+}
+
+.selection-number {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 20px;
+  place-items: center;
+  border-radius: 13px;
+  color: #13223b;
+  background: linear-gradient(135deg, #8be4ff, #71e5c1);
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.level-card-advanced .selection-number {
+  background: linear-gradient(135deg, #ffe18a, #ff9baa);
+}
+
+.level-card > strong {
+  color: #f5f7ff;
+  font-size: 19px;
+}
+
+.selection-difficulty {
+  margin-top: 3px;
+  color: #8be4ff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.level-card-advanced .selection-difficulty {
+  color: #ffe18a;
+}
+
+.selection-description {
+  min-height: 42px;
+  margin-top: 13px;
+  color: #bdc9e8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.selection-cta {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 15px;
+  color: #d8ffec;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.selection-cta span {
+  font-size: 18px;
+  line-height: 0.8;
+}
+
+.selection-hint {
+  margin: 0;
+  color: #aab8df;
+  font-size: 12px;
+}
+
+#game-screen[hidden],
+#level-select[hidden] {
+  display: none !important;
+}
+
 .game-hud {
   margin-bottom: 10px;
   padding: 14px;
@@ -305,6 +441,30 @@ body {
   outline-offset: 3px;
 }
 
+.choose-level {
+  min-height: 38px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border: 1px solid rgba(186, 204, 255, 0.24);
+  border-radius: 10px;
+  color: #e6ecff;
+  background: #2a365e;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.choose-level:hover {
+  border-color: rgba(139, 228, 255, 0.7);
+  background: #354675;
+}
+
+.choose-level:focus-visible {
+  outline: 2px solid #8be4ff;
+  outline-offset: 2px;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -354,6 +514,65 @@ kbd {
     width: 100%;
   }
 
+  .level-select {
+    padding: 24px 16px;
+    border-radius: 18px;
+  }
+
+  .level-grid {
+    grid-template-columns: 1fr;
+    gap: 9px;
+    margin: 22px 0 14px;
+  }
+
+  .level-card {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 46px 1fr auto;
+    column-gap: 12px;
+    align-items: center;
+    padding: 13px;
+  }
+
+  .selection-number {
+    grid-row: span 3;
+    margin: 0;
+  }
+
+  .level-card > strong,
+  .selection-difficulty,
+  .selection-description {
+    grid-column: 2;
+  }
+
+  .level-card > strong {
+    align-self: end;
+    font-size: 16px;
+  }
+
+  .selection-difficulty {
+    align-self: start;
+    margin-top: 1px;
+    font-size: 10px;
+  }
+
+  .selection-description {
+    min-height: 0;
+    margin-top: 6px;
+    font-size: 11px;
+  }
+
+  .selection-cta {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    width: auto;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    font-size: 11px;
+  }
+
   .game-hud {
     padding: 11px;
     border-radius: 14px;
@@ -372,7 +591,7 @@ kbd {
   .game-controls {
     display: grid;
     width: 100%;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 5px;
   }
 
