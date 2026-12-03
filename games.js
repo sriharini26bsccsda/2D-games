@@ -141,7 +141,7 @@
     const correct = question.options[index] === question.answer;
     if (correct) {
       streak += 1;
-      score += 100 + Math.min(streak - 1, 10) * 10;
+      score += 10;
       feedback = "correct";
     } else {
       streak = 0;
@@ -544,10 +544,10 @@
 
   function drawFeedback() {
     const message = feedback === "correct"
-      ? "NICE! + POINTS"
+      ? "NICE! +10 POINTS"
       : feedback === "time"
         ? "TIME'S UP!"
-        : "NOT QUITE!";
+        : "GOOD TRY! KEEP GOING!";
     const color = feedback === "correct" ? "#8af3d0" : "#ff9baa";
     drawText(message, 500, 373, 15, color, "center", 800);
   }
