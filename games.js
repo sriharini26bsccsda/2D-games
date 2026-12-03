@@ -229,30 +229,6 @@
         platform.y = position.y;
       }
 
-      function updateChallengeZones() {
-        let enteredZone = null;
-        CHALLENGE_ZONES.forEach((zone) => {
-          const overlaps = player.x < zone.x + zone.width &&
-            player.x + player.width > zone.x &&
-            player.y < zone.y + zone.height &&
-            player.y + player.height > zone.y;
-
-          if (!overlaps) {
-            zone.inside = false;
-          } else if (!zone.inside) {
-            zone.inside = true;
-            if (!activeZone && !enteredZone) enteredZone = zone;
-          }
-        });
-
-        if (enteredZone) {
-          activeZone = enteredZone;
-          inputKeys.clear();
-          player.vx = 0;
-          makeQuestion();
-        }
-      }
-
       if (platform.disappearAt !== null && now >= platform.disappearAt) {
         platform.disappearAt = null;
         platform.reappearAt = now + PLATFORM_REAPPEAR_MS;
@@ -260,6 +236,30 @@
         platform.reappearAt = null;
       }
     });
+  }
+
+  function updateChallengeZones() {
+    let enteredZone = null;
+    CHALLENGE_ZONES.forEach((zone) => {
+      const overlaps = player.x < zone.x + zone.width &&
+        player.x + player.width > zone.x &&
+        player.y < zone.y + zone.height &&
+        player.y + player.height > zone.y;
+
+      if (!overlaps) {
+        zone.inside = false;
+      } else if (!zone.inside) {
+        zone.inside = true;
+        if (!activeZone && !enteredZone) enteredZone = zone;
+      }
+    });
+
+    if (enteredZone) {
+      activeZone = enteredZone;
+      inputKeys.clear();
+      player.vx = 0;
+      makeQuestion();
+    }
   }
 
   function obstaclePosition(obstacle, now) {
