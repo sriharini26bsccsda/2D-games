@@ -7,6 +7,8 @@
   const HEIGHT = canvas.height;
   const ROUND_SECONDS = 18;
   const GROUND_Y = 515;
+  const PLATFORM_WARNING_MS = 1200;
+  const PLATFORM_REAPPEAR_MS = 1800;
   const MOVE_SPEED = 290;
   const JUMP_SPEED = 560;
   const GRAVITY = 1500;
@@ -14,12 +16,12 @@
   const PLAYER_HEIGHT = 70;
   const PLAYER_START_X = 112;
   const PLATFORMS = [
-    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce" },
-    { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8" },
-    { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff" },
-    { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de" },
-    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce" },
-    { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8" }
+    { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null },
+    { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null }
   ];
   const GROUND_AREAS = [
     { x: 0, width: 238, trim: "#62e2b0" },
@@ -128,6 +130,10 @@
     gameOver = false;
     feedback = null;
     obstacleHitUntil = 0;
+    PLATFORMS.forEach((platform) => {
+      platform.disappearAt = null;
+      platform.reappearAt = null;
+    });
     resetPlayer();
     makeQuestion();
   }
@@ -159,7 +165,8 @@
   }
 
   function update(now, delta) {
-    updatePlayer(delta);
+    updatePlatforms(now);
+    updatePlayer(now, delta);
     if (!gameOver) checkObstacleCollisions(now);
 
     if (!gameOver && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
@@ -179,6 +186,17 @@
     }
 
     draw(now, delta);
+  }
+
+  function updatePlatforms(now) {
+    PLATFORMS.forEach((platform) => {
+      if (platform.disappearAt !== null && now >= platform.disappearAt) {
+        platform.disappearAt = null;
+        platform.reappearAt = now + PLATFORM_REAPPEAR_MS;
+      } else if (platform.reappearAt !== null && now >= platform.reappearAt) {
+        platform.reappearAt = null;
+      }
+    });
   }
 
   function obstaclePosition(obstacle, now) {
@@ -212,7 +230,7 @@
     if (lives === 0) gameOver = true;
   }
 
-  function updatePlayer(delta) {
+  function updatePlayer(now, delta) {
     if (gameOver) return;
 
     const seconds = delta / 1000;
@@ -227,8 +245,11 @@
 
     if (player.vy >= 0) {
       let landingY = null;
+      let landingPlatform = null;
       const surfaces = [
-        ...PLATFORMS.map((platform) => ({ x: platform.x, width: platform.width, y: platform.y })),
+        ...PLATFORMS
+          .filter((platform) => platform.reappearAt === null)
+          .map((platform) => ({ x: platform.x, width: platform.width, y: platform.y, platform })),
         ...GROUND_AREAS.map((area) => ({ x: area.x, width: area.width, y: GROUND_Y }))
       ];
 
@@ -238,6 +259,7 @@
         const crossesSurface = previousBottom <= surface.y && player.y + player.height >= surface.y;
         if (overlaps && crossesSurface && (landingY === null || surface.y < landingY)) {
           landingY = surface.y;
+          landingPlatform = surface.platform || null;
         }
       });
 
@@ -245,6 +267,9 @@
         player.y = landingY - player.height;
         player.vy = 0;
         player.onGround = true;
+        if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
+          landingPlatform.disappearAt = now + PLATFORM_WARNING_MS;
+        }
       }
     }
 
@@ -320,7 +345,9 @@
 
     drawCourseDecorations();
 
-    PLATFORMS.forEach((platform) => drawPlatform(platform));
+    PLATFORMS.forEach((platform) => {
+      if (platform.reappearAt === null) drawPlatform(platform, now);
+    });
 
     drawCollectible(82, 222, "#ffe18a", now);
     drawCollectible(140, 290, "#71e5c1", now + 900);
@@ -446,7 +473,15 @@
     ctx.fill();
   }
 
-  function drawPlatform({ x, y, width, top, body, shine }) {
+  function drawPlatform({ x, y, width, top, body, shine, disappearAt }, now) {
+    const warning = disappearAt !== null;
+    const timeLeft = warning ? disappearAt - now : PLATFORM_WARNING_MS;
+    const opacity = warning && timeLeft < 500
+      ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now * 0.035))
+      : 1;
+
+    ctx.save();
+    ctx.globalAlpha = opacity;
     roundedRect(x + 5, y + 15, width, 18, 9, "rgba(29, 34, 87, 0.24)");
     roundedRect(x, y + 7, width, 18, 8, body);
     roundedRect(x, y, width, 12, 6, top);
@@ -455,6 +490,8 @@
     ctx.beginPath();
     ctx.arc(x + width - 18, y + 7, 2, 0, Math.PI * 2);
     ctx.fill();
+    if (warning) drawText("!", x + width / 2, y - 13, 11, "#ffd166", "center", 900);
+    ctx.restore();
   }
 
   function drawFinishLine(now) {
