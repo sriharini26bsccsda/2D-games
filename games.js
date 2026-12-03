@@ -151,17 +151,20 @@
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
+    drawStars(now);
+
     ctx.fillStyle = "rgba(255, 239, 157, 0.95)";
     ctx.beginPath();
-    ctx.arc(804, 117, 34, 0, Math.PI * 2);
+    ctx.arc(804, 145, 32, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "rgba(255, 239, 157, 0.18)";
     ctx.beginPath();
-    ctx.arc(804, 117, 51, 0, Math.PI * 2);
+    ctx.arc(804, 145, 50, 0, Math.PI * 2);
     ctx.fill();
 
-    drawCloud(154 - (now * 0.008) % 1120, 122, 0.9);
-    drawCloud(637 - (now * 0.004) % 1120, 183, 0.65);
+    drawCloud(154 - (now * 0.008) % 1120, 128, 0.9);
+    drawCloud(440 - (now * 0.006) % 1120, 150, 0.55);
+    drawCloud(637 - (now * 0.004) % 1120, 188, 0.65);
 
     ctx.fillStyle = "#6872c5";
     ctx.beginPath();
@@ -192,11 +195,94 @@
     ctx.closePath();
     ctx.fill();
 
-    drawPlatform(35, 374, 174);
-    drawPlatform(76, 310, 128);
-    drawPlatform(808, 374, 166);
-    drawPlatform(850, 310, 112);
-    drawFinishLine();
+    drawCourseDecorations();
+
+    const platforms = [
+      { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce" },
+      { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8" },
+      { x: 28, y: 238, width: 108, top: "#64d8ff", body: "#5948a8", shine: "#b4ecff" },
+      { x: 786, y: 368, width: 144, top: "#ff7eb6", body: "#6f48b8", shine: "#ffc2de" },
+      { x: 816, y: 298, width: 118, top: "#62e2b0", body: "#6346aa", shine: "#a5f4ce" },
+      { x: 760, y: 228, width: 104, top: "#ffd166", body: "#5c43a3", shine: "#ffe9a8" }
+    ];
+    platforms.forEach((platform) => drawPlatform(platform));
+
+    drawCollectible(82, 222, "#ffe18a", now);
+    drawCollectible(140, 290, "#71e5c1", now + 900);
+    drawCollectible(875, 282, "#ffe18a", now + 450);
+    drawCollectible(812, 212, "#8be4ff", now + 1300);
+
+    drawFinishLine(now);
+  }
+
+  function drawStars(now) {
+    const stars = [
+      [88, 134, 1.8],
+      [212, 168, 1.4],
+      [338, 132, 2.0],
+      [560, 128, 1.5],
+      [698, 158, 1.9],
+      [918, 142, 1.6],
+      [956, 186, 1.3]
+    ];
+    stars.forEach(([x, y, radius], idx) => {
+      const pulse = 0.45 + 0.45 * Math.sin(now * 0.003 + idx * 1.4);
+      ctx.fillStyle = `rgba(255, 248, 214, ${pulse.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function drawCourseDecorations() {
+    drawBush(34, GROUND_Y, "#4bc49d", "#72f0c4");
+    drawBush(190, GROUND_Y, "#4bc49d", "#72f0c4");
+    drawBush(838, GROUND_Y, "#49b795", "#6ee5bd");
+    drawSignpost(898, GROUND_Y);
+  }
+
+  function drawBush(x, groundY, darkColor, lightColor) {
+    ctx.fillStyle = darkColor;
+    ctx.beginPath();
+    ctx.arc(x, groundY - 8, 13, Math.PI, 0);
+    ctx.arc(x + 15, groundY - 12, 16, Math.PI, 0);
+    ctx.arc(x + 30, groundY - 7, 11, Math.PI, 0);
+    ctx.fill();
+
+    ctx.fillStyle = lightColor;
+    ctx.beginPath();
+    ctx.arc(x + 14, groundY - 14, 10, Math.PI, 0);
+    ctx.fill();
+  }
+
+  function drawSignpost(x, groundY) {
+    roundedRect(x - 2, groundY - 30, 4, 30, 2, "#8f6de0");
+    roundedRect(x - 10, groundY - 34, 22, 12, 4, "#ffd166");
+    ctx.fillStyle = "#31245b";
+    ctx.beginPath();
+    ctx.moveTo(x + 2, groundY - 31);
+    ctx.lineTo(x + 8, groundY - 28);
+    ctx.lineTo(x + 2, groundY - 25);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawCollectible(x, y, color, now) {
+    const bob = Math.sin(now * 0.004) * 3.5;
+    const cy = y + bob;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.beginPath();
+    ctx.arc(x, cy, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, cy - 7);
+    ctx.lineTo(x + 6, cy);
+    ctx.lineTo(x, cy + 7);
+    ctx.lineTo(x - 6, cy);
+    ctx.closePath();
+    ctx.fill();
   }
 
   function drawCloud(x, y, scale) {
@@ -209,43 +295,59 @@
     ctx.fill();
   }
 
-  function drawPlatform(x, y, width) {
-    ctx.fillStyle = "rgba(29, 34, 87, 0.22)";
-    roundedRect(x + 5, y + 15, width, 18, 9, "rgba(29, 34, 87, 0.22)");
-    roundedRect(x, y + 7, width, 18, 8, "#7651c8");
-    roundedRect(x, y, width, 12, 6, "#62e2b0");
-    ctx.fillStyle = "#a5f4ce";
-    roundedRect(x + 13, y + 2, Math.max(20, width * 0.32), 3, 2, "#a5f4ce");
-    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+  function drawPlatform({ x, y, width, top, body, shine }) {
+    roundedRect(x + 5, y + 15, width, 18, 9, "rgba(29, 34, 87, 0.24)");
+    roundedRect(x, y + 7, width, 18, 8, body);
+    roundedRect(x, y, width, 12, 6, top);
+    roundedRect(x + 13, y + 2, Math.max(20, width * 0.32), 3, 2, shine);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
     ctx.beginPath();
     ctx.arc(x + width - 18, y + 7, 2, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  function drawFinishLine() {
+  function drawFinishLine(now) {
+    const poleX = 950;
+    roundedRect(poleX - 14, GROUND_Y - 8, 28, 10, 4, "#ffd166");
     ctx.strokeStyle = "#fff4d5";
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(955, 266);
-    ctx.lineTo(955, GROUND_Y);
+    ctx.moveTo(poleX, 266);
+    ctx.lineTo(poleX, GROUND_Y - 6);
     ctx.stroke();
-    roundedRect(952, 258, 8, 10, 4, "#fff4d5");
 
-    const flagX = 960;
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(poleX, 262, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    drawText("FINISH", poleX + 10, 245, 11, "#ffe18a", "center", 800);
+
+    const flagX = poleX + 4;
     const flagY = 270;
-    const cell = 10;
+    const cell = 9;
+    const wave = Math.sin(now * 0.005) * 1.5;
     for (let row = 0; row < 3; row += 1) {
       for (let col = 0; col < 4; col += 1) {
         ctx.fillStyle = (row + col) % 2 === 0 ? "#fff4d5" : "#f05b88";
-        ctx.fillRect(flagX + col * cell, flagY + row * cell, cell, cell);
+        ctx.fillRect(
+          flagX + col * cell,
+          flagY + row * cell + (col > 1 ? wave * 0.6 : 0),
+          cell,
+          cell
+        );
       }
     }
   }
 
   function drawHeader(now) {
     roundedRect(28, 24, 944, 68, 18, "rgba(13, 20, 45, 0.72)");
-    drawText("MATH SPRINT", 54, 53, 16, "#9db4ff", "left", 800);
-    drawText("LEVEL 3", 54, 74, 15, "#ffe18a", "left", 800);
+    drawText("MATH SPRINT", 54, 48, 17, "#dbe5ff", "left", 800);
+    roundedRect(52, 60, 82, 22, 11, "rgba(255, 225, 138, 0.18)");
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 225, 138, 0.65)";
+    roundedRectStroke(52, 60, 82, 22, 11);
+    drawText("LEVEL 3", 93, 71, 12, "#ffe18a", "center", 800);
     drawText(`SCORE  ${score}`, 500, 64, 18, "#ffffff", "center", 750);
     drawText(`ROUND  ${questionNumber}`, 784, 54, 13, "#c8d5fa", "center", 700);
 
@@ -336,17 +438,24 @@
   }
 
   function drawGround(now, delta) {
-    ctx.fillStyle = "#493778";
+    ctx.fillStyle = "#261b4d";
     ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
+
+    const gapShimmer = 0.22 + 0.12 * Math.sin(now * 0.004);
+    ctx.fillStyle = `rgba(98, 226, 176, ${gapShimmer.toFixed(2)})`;
+    [238, 508, 778].forEach((gapX) => {
+      ctx.fillRect(gapX, GROUND_Y + 14, 26, 4);
+    });
+
     const groundAreas = [
-      { x: 0, width: 238 },
-      { x: 263, width: 245 },
-      { x: 534, width: 244 },
-      { x: 804, width: 196 }
+      { x: 0, width: 238, trim: "#62e2b0" },
+      { x: 263, width: 245, trim: "#64d8ff" },
+      { x: 534, width: 244, trim: "#ffd166" },
+      { x: 804, width: 196, trim: "#ff7eb6" }
     ];
     groundAreas.forEach((area) => {
       roundedRect(area.x, GROUND_Y, area.width, HEIGHT - GROUND_Y, 8, "#55408b");
-      roundedRect(area.x, GROUND_Y, area.width, 7, 4, "#62e2b0");
+      roundedRect(area.x, GROUND_Y, area.width, 8, 4, area.trim);
       ctx.fillStyle = "rgba(189, 174, 255, 0.3)";
       ctx.fillRect(area.x + 12, GROUND_Y + 18, area.width - 24, 3);
     });
