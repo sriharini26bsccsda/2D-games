@@ -34,6 +34,11 @@
     { axis: "x", pattern: "patrol", x: 500, y: 363, width: 26, height: 22, min: 494, max: 520, speed: 0.0034, phase: 0.7 },
     { axis: "x", pattern: "sine", x: 680, y: 364, width: 30, height: 22, min: 680, max: 744, speed: 0.002, phase: 1.2 }
   ];
+  const CHALLENGE_ZONES = [
+    { x: 300, y: 445, width: 72, height: 70, inside: false },
+    { x: 590, y: 445, width: 72, height: 70, inside: false },
+    { x: 840, y: 445, width: 72, height: 70, inside: false }
+  ];
   const ANSWERS = [
     { x: 275, y: 402, width: 157, height: 78 },
     { x: 445, y: 402, width: 157, height: 78 },
@@ -49,6 +54,7 @@
   let startedAt = performance.now();
   let feedback = null;
   let feedbackUntil = 0;
+  let activeZone = null;
   let obstacleHitUntil = 0;
   let selectedIndex = -1;
   let gameOver = false;
@@ -130,13 +136,16 @@
     questionNumber = 1;
     gameOver = false;
     feedback = null;
+    activeZone = null;
     obstacleHitUntil = 0;
+    CHALLENGE_ZONES.forEach((zone) => {
+      zone.inside = false;
+    });
     PLATFORMS.forEach((platform) => {
       platform.disappearAt = null;
       platform.reappearAt = null;
     });
     resetPlayer();
-    makeQuestion();
   }
 
   function resetPlayer() {
@@ -150,7 +159,7 @@
   }
 
   function chooseAnswer(index) {
-    if (gameOver || feedback || index < 0 || index >= question.options.length) return;
+    if (gameOver || !activeZone || feedback || index < 0 || index >= question.options.length) return;
 
     selectedIndex = index;
     const correct = question.options[index] === question.answer;
@@ -169,9 +178,10 @@
   function update(now, delta) {
     updatePlatforms(now);
     updatePlayer(now, delta);
-    if (!gameOver) checkObstacleCollisions(now);
+    updateChallengeZones();
+    if (!gameOver && !activeZone) checkObstacleCollisions(now);
 
-    if (!gameOver && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
+    if (!gameOver && activeZone && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
       lives -= 1;
       streak = 0;
       feedback = "time";
@@ -183,7 +193,9 @@
         gameOver = true;
       } else {
         questionNumber += 1;
-        makeQuestion();
+        feedback = null;
+        selectedIndex = -1;
+        activeZone = null;
       }
     }
 
@@ -198,6 +210,30 @@
         const position = obstaclePosition(platform, now);
         platform.x = position.x;
         platform.y = position.y;
+      }
+
+      function updateChallengeZones() {
+        let enteredZone = null;
+        CHALLENGE_ZONES.forEach((zone) => {
+          const overlaps = player.x < zone.x + zone.width &&
+            player.x + player.width > zone.x &&
+            player.y < zone.y + zone.height &&
+            player.y + player.height > zone.y;
+
+          if (!overlaps) {
+            zone.inside = false;
+          } else if (!zone.inside) {
+            zone.inside = true;
+            if (!activeZone && !enteredZone) enteredZone = zone;
+          }
+        });
+
+        if (enteredZone) {
+          activeZone = enteredZone;
+          inputKeys.clear();
+          player.vx = 0;
+          makeQuestion();
+        }
       }
 
       if (platform.disappearAt !== null && now >= platform.disappearAt) {
@@ -241,7 +277,7 @@
   }
 
   function updatePlayer(now, delta) {
-    if (gameOver) return;
+    if (gameOver || activeZone) return;
 
     if (player.platform) {
       if (player.platform.reappearAt !== null) {
@@ -303,15 +339,17 @@
   function draw(now, delta) {
     drawBackground(now);
     drawGround(now, delta);
+    drawChallengeZones(now);
     drawRunner(now);
     drawHeader(now);
     if (now < obstacleHitUntil) {
       drawText("WATCH OUT! -1 LIFE", 500, 130, 13, "#ffd166", "center", 800);
     }
-    drawQuestion(now);
-    drawAnswers();
-
-    if (feedback) drawFeedback();
+    if (activeZone) {
+      drawQuestion(now);
+      drawAnswers();
+      if (feedback) drawFeedback();
+    }
     if (gameOver) drawGameOver();
   }
 
@@ -414,6 +452,26 @@
       ctx.arc(x + obstacle.width * 0.36, spriteY + 11, 1, 0, Math.PI * 2);
       ctx.arc(x + obstacle.width * 0.66, spriteY + 11, 1, 0, Math.PI * 2);
       ctx.fill();
+    });
+  }
+
+  function drawChallengeZones(now) {
+    CHALLENGE_ZONES.forEach((zone) => {
+      const centerX = zone.x + zone.width / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.004 + centerX);
+      ctx.fillStyle = `rgba(113, 229, 193, ${(0.12 + pulse * 0.12).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(centerX, GROUND_Y - 4, 25 + pulse * 3, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(165, 244, 206, ${(0.45 + pulse * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(centerX, GROUND_Y - 4, 25 + pulse * 3, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      roundedRect(centerX - 2, GROUND_Y - 39, 4, 31, 2, "rgba(165, 244, 206, 0.65)");
+      drawText("?", centerX, GROUND_Y - 49, 16, "#d8ffec", "center", 900);
+      drawText("MATH", centerX, GROUND_Y - 68, 10, "#d8ffec", "center", 800);
     });
   }
 
@@ -568,9 +626,11 @@
       drawHeart(890 + i * 24, 56, alive ? "#ff7085" : "rgba(255,255,255,0.2)");
     }
 
-    const remaining = Math.max(0, 1 - (now - startedAt) / (ROUND_SECONDS * 1000));
-    roundedRect(54, 101, 892, 7, 4, "rgba(13, 20, 45, 0.5)");
-    roundedRect(54, 101, 892 * remaining, 7, 4, remaining < 0.25 ? "#ff7085" : "#71e5c1");
+    if (activeZone) {
+      const remaining = Math.max(0, 1 - (now - startedAt) / (ROUND_SECONDS * 1000));
+      roundedRect(54, 101, 892, 7, 4, "rgba(13, 20, 45, 0.5)");
+      roundedRect(54, 101, 892 * remaining, 7, 4, remaining < 0.25 ? "#ff7085" : "#71e5c1");
+    }
   }
 
   function drawQuestion(now) {
@@ -759,6 +819,7 @@
     const action = movementAction(event);
     if (action) {
       event.preventDefault();
+      if (activeZone) return;
       if (action === "jump" && !event.repeat && player.onGround && !gameOver) {
         player.vy = -JUMP_SPEED;
         player.onGround = false;
@@ -797,6 +858,5 @@
     chooseAnswer(index);
   });
 
-  makeQuestion();
   requestAnimationFrame(frame);
 })();
