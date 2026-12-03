@@ -18,6 +18,7 @@
   const PLAYER_WIDTH = 40;
   const PLAYER_HEIGHT = 70;
   const PLAYER_START_X = 112;
+  const MAX_PARTICLES = 90;
   const PLATFORMS = [
     { x: 26, y: 374, width: 172, top: "#62e2b0", body: "#7651c8", shine: "#a5f4ce", fragile: true, disappearAt: null, reappearAt: null, axis: "x", pattern: "sine", min: 26, max: 66, speed: 0.00065, phase: -Math.PI / 2, locked: true, unlocked: false, lockSymbol: "+", unlockAt: 0 },
     { x: 74, y: 306, width: 132, top: "#ffd166", body: "#6c4ab6", shine: "#ffe9a8", fragile: true, disappearAt: null, reappearAt: null },
@@ -85,6 +86,13 @@
   let levelFailed = false;
   let levelWon = false;
   let difficultyProgress = 0;
+  let challengeStartedAt = 0;
+  let audioContext = null;
+  let particles = [];
+  let screenFlashUntil = 0;
+  let screenFlashStartedAt = 0;
+  let screenFlashStrength = 0;
+  let screenFlashColor = "#ffffff";
   let lastFrame = 0;
   const inputKeys = new Set();
   const player = {
@@ -179,6 +187,124 @@
     return Math.floor(Math.random() * (max - min + 1)) + min;
   }
 
+  function unlockAudio() {
+    if (audioContext) return;
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextConstructor) audioContext = new AudioContextConstructor();
+  }
+
+  function playTone(startFrequency, endFrequency, duration, waveform, delay) {
+    const start = audioContext.currentTime + delay;
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(startFrequency, start);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, endFrequency), start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.07, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration);
+  }
+
+  function playSound(effect) {
+    if (!audioContext) return;
+    if (audioContext.state === "suspended") {
+      audioContext.resume().then(() => playSound(effect)).catch((error) => {
+        console.error("Could not resume game audio", error);
+      });
+      return;
+    }
+    if (audioContext.state !== "running") return;
+
+    if (effect === "jump") {
+      playTone(280, 520, 0.14, "sine", 0);
+    } else if (effect === "coin") {
+      playTone(760, 1120, 0.11, "triangle", 0);
+    } else if (effect === "star") {
+      playTone(880, 1320, 0.18, "sine", 0);
+    } else if (effect === "correct") {
+      playTone(520, 780, 0.16, "triangle", 0);
+      playTone(780, 1040, 0.2, "sine", 0.12);
+    } else if (effect === "incorrect") {
+      playTone(280, 150, 0.24, "sawtooth", 0);
+    } else if (effect === "collision") {
+      playTone(180, 75, 0.28, "sawtooth", 0);
+    } else if (effect === "win") {
+      playTone(520, 520, 0.18, "triangle", 0);
+      playTone(660, 660, 0.18, "triangle", 0.16);
+      playTone(880, 880, 0.3, "sine", 0.32);
+    }
+  }
+
+  function triggerScreenFlash(now, color, strength, duration) {
+    screenFlashStartedAt = now;
+    screenFlashUntil = now + duration;
+    screenFlashColor = color;
+    screenFlashStrength = strength;
+  }
+
+  function spawnParticles(x, y, color, count) {
+    const available = MAX_PARTICLES - particles.length;
+    const particleCount = Math.min(count, available);
+    for (let i = 0; i < particleCount; i += 1) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = randomInt(55, 180);
+      const lifetime = randomInt(350, 750);
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 35,
+        gravity: 300,
+        size: randomInt(2, 5),
+        color,
+        lifetime,
+        remaining: lifetime
+      });
+    }
+  }
+
+  function updateParticles(delta) {
+    const seconds = delta / 1000;
+    for (let i = particles.length - 1; i >= 0; i -= 1) {
+      const particle = particles[i];
+      particle.remaining -= delta;
+      if (particle.remaining <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+
+      particle.vy += particle.gravity * seconds;
+      particle.x += particle.vx * seconds;
+      particle.y += particle.vy * seconds;
+    }
+  }
+
+  function drawParticles() {
+    ctx.save();
+    particles.forEach((particle) => {
+      ctx.globalAlpha = particle.remaining / particle.lifetime;
+      ctx.fillStyle = particle.color;
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawScreenFlash(now) {
+    if (now >= screenFlashUntil) return;
+    const progress = (screenFlashUntil - now) / (screenFlashUntil - screenFlashStartedAt);
+    ctx.save();
+    ctx.globalAlpha = screenFlashStrength * progress;
+    ctx.fillStyle = screenFlashColor;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.restore();
+  }
+
   function shuffle(items) {
     for (let i = items.length - 1; i > 0; i -= 1) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -205,6 +331,10 @@
     shieldUntil = 0;
     powerUpMessage = "";
     powerUpMessageUntil = 0;
+    challengeStartedAt = 0;
+    particles = [];
+    screenFlashUntil = 0;
+    screenFlashStrength = 0;
     CHALLENGE_ZONES.forEach((zone) => {
       zone.inside = false;
       zone.completed = false;
@@ -241,6 +371,10 @@
   function chooseAnswer(index) {
     if (gameOver || !activeZone || feedback || index < 0 || index >= question.options.length) return;
 
+    const now = performance.now();
+    const answerCard = ANSWERS[index];
+    const particleX = answerCard.x + answerCard.width / 2;
+    const particleY = answerCard.y + answerCard.height / 2;
     selectedIndex = index;
     const correct = question.options[index] === question.answer;
     if (correct) {
@@ -251,12 +385,18 @@
       platform.unlocked = true;
       platform.unlockAt = performance.now();
       activeZone.completed = true;
+      playSound("correct");
+      spawnParticles(particleX, particleY, "#82f6cf", 16);
+      triggerScreenFlash(now, "#82f6cf", 0.16, 220);
     } else {
       streak = 0;
       lives -= 1;
       feedback = "wrong";
+      playSound("incorrect");
+      spawnParticles(particleX, particleY, "#ff91a3", 12);
+      triggerScreenFlash(now, "#ff7085", 0.18, 220);
     }
-    feedbackUntil = performance.now() + 700;
+    feedbackUntil = now + 700;
   }
 
   function update(now, delta) {
@@ -266,15 +406,16 @@
       activeZone = null;
       feedback = null;
       inputKeys.clear();
+      triggerScreenFlash(now, "#ff7085", 0.3, 420);
     }
 
     updatePowerUpTimers(now);
     updatePlatforms(now);
     updatePlayer(now, delta);
-    updateChallengeZones();
+    updateChallengeZones(now);
     updateDifficultyProgress();
     if (!gameOver && !activeZone) checkObstacleCollisions(now);
-    if (!gameOver && !activeZone) checkCollectibleCollisions();
+    if (!gameOver && !activeZone) checkCollectibleCollisions(now);
     if (!gameOver && !activeZone) checkPowerUpCollisions(now);
 
     if (!gameOver && !activeZone &&
@@ -283,6 +424,10 @@
       gameOver = true;
       levelWon = true;
       inputKeys.clear();
+      playSound("win");
+      spawnParticles(player.x + player.width / 2, player.y + player.height / 2, "#ffd166", 36);
+      spawnParticles(player.x + player.width / 2, player.y + player.height / 2, "#71e5c1", 24);
+      triggerScreenFlash(now, "#fff1a8", 0.28, 380);
     }
 
     if (!gameOver && activeZone && !feedback && (now - startedAt) / 1000 >= ROUND_SECONDS) {
@@ -303,6 +448,7 @@
       }
     }
 
+    updateParticles(delta);
     draw(now, delta);
   }
 
@@ -347,7 +493,7 @@
     return Math.round(PLATFORM_REAPPEAR_MS * (1 - 0.2 * difficultyProgress));
   }
 
-  function updateChallengeZones() {
+  function updateChallengeZones(now) {
     if (gameOver) return;
 
     let enteredZone = null;
@@ -367,6 +513,7 @@
 
     if (enteredZone) {
       activeZone = enteredZone;
+      challengeStartedAt = now;
       inputKeys.clear();
       player.vx = 0;
       makeQuestion();
@@ -402,7 +549,7 @@
     loseLifeAndRespawn(now, "WATCH OUT! -1 LIFE");
   }
 
-  function checkCollectibleCollisions() {
+  function checkCollectibleCollisions(now) {
     COLLECTIBLES.forEach((collectible) => {
       if (collectible.collected) return;
 
@@ -414,6 +561,14 @@
 
       collectible.collected = true;
       score += collectible.type === "coin" ? 5 : 20;
+      playSound(collectible.type === "coin" ? "coin" : "star");
+      spawnParticles(
+        collectible.x + collectible.size / 2,
+        collectible.y + collectible.size / 2,
+        collectible.type === "coin" ? "#ffd166" : "#8be4ff",
+        collectible.type === "coin" ? 9 : 14
+      );
+      triggerScreenFlash(now, collectible.type === "coin" ? "#ffd166" : "#8be4ff", 0.12, 180);
     });
   }
 
@@ -429,6 +584,9 @@
 
       powerUp.collected = true;
       powerUpMessageUntil = now + 1200;
+      const color = powerUp.type === "speed" ? "#64d8ff" : powerUp.type === "extraJump" ? "#72e0c1" : "#ff9baa";
+      spawnParticles(powerUp.x + powerUp.size / 2, powerUp.y + powerUp.size / 2, color, 18);
+      triggerScreenFlash(now, color, 0.16, 240);
       if (powerUp.type === "speed") {
         speedBoostUntil = now + POWERUP_DURATION_MS;
         powerUpMessage = "SPEED BOOST!";
@@ -444,10 +602,15 @@
   }
 
   function loseLifeAndRespawn(now, message) {
+    const hitX = player.x + player.width / 2;
+    const hitY = player.y + player.height / 2;
     lives = Math.max(0, lives - 1);
     streak = 0;
     obstacleHitUntil = now + 1000;
     respawnMessage = message;
+    playSound("collision");
+    spawnParticles(hitX, hitY, "#ff7085", 16);
+    triggerScreenFlash(now, "#ff7085", 0.25, 260);
     resetPlayer();
     if (lives === 0) gameOver = true;
   }
@@ -505,7 +668,10 @@
         player.onGround = true;
         player.platform = landingPlatform;
         player.extraJumpAvailable = now < extraJumpUntil;
-        if (!wasOnGround) player.landedAt = now;
+        if (!wasOnGround) {
+          player.landedAt = now;
+          spawnParticles(player.x + player.width / 2, player.y + player.height, "#cbbcf7", 6);
+        }
         if (landingPlatform && landingPlatform.fragile && landingPlatform.disappearAt === null) {
           landingPlatform.disappearAt = now + platformWarningDuration();
         }
@@ -526,11 +692,17 @@
       drawText(respawnMessage, 500, 130, 13, "#ffd166", "center", 800);
     }
     if (activeZone) {
+      const panelOpacity = Math.min(1, (now - challengeStartedAt) / 180);
+      ctx.save();
+      ctx.globalAlpha = panelOpacity;
       drawQuestion(now);
       drawAnswers();
       if (feedback) drawFeedback();
+      ctx.restore();
     }
+    drawScreenFlash(now);
     if (gameOver) drawGameOver();
+    drawParticles();
   }
 
   function drawBackground(now) {
@@ -1200,6 +1372,7 @@
   }
 
   document.addEventListener("keydown", (event) => {
+    unlockAudio();
     if (event.key === "Enter" && gameOver) {
       restart();
       return;
@@ -1215,9 +1388,13 @@
           player.vy = -JUMP_SPEED;
           player.onGround = false;
           player.platform = null;
+          playSound("jump");
+          spawnParticles(player.x + player.width / 2, player.y + player.height, "#dce6ff", 6);
         } else if (now < extraJumpUntil && player.extraJumpAvailable) {
           player.vy = -JUMP_SPEED;
           player.extraJumpAvailable = false;
+          playSound("jump");
+          spawnParticles(player.x + player.width / 2, player.y + player.height, "#72e0c1", 8);
         }
       }
       inputKeys.add(action);
@@ -1237,6 +1414,7 @@
   window.addEventListener("blur", () => inputKeys.clear());
 
   canvas.addEventListener("pointerdown", (event) => {
+    unlockAudio();
     const bounds = canvas.getBoundingClientRect();
     const x = (event.clientX - bounds.left) * WIDTH / bounds.width;
     const y = (event.clientY - bounds.top) * HEIGHT / bounds.height;
