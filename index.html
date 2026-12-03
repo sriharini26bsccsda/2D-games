@@ -14,16 +14,19 @@
         id="game"
         width="1000"
         height="600"
-        aria-label="Math Sprint Level 3. Solve each math question before time runs out. Use keys 1 to 4 or click an answer."
+        tabindex="0"
+        aria-label="Math Sprint Level 3. Move with the arrow keys or A and D, jump with Space, and select answers with keys 1 through 4 or by clicking."
       >
         Your browser does not support HTML5 Canvas.
       </canvas>
       <p class="game-help">
-        Move with <kbd>A</kbd>/<kbd>D</kbd> or <kbd>←</kbd>/<kbd>→</kbd> · Jump with
-        <kbd>W</kbd>/<kbd>↑</kbd>/<kbd>Space</kbd> · Answer with <kbd>1</kbd>–<kbd>4</kbd>
-        or click · Press <kbd>Enter</kbd> to restart
+        Move with <kbd>←</kbd>/<kbd>→</kbd> or <kbd>A</kbd>/<kbd>D</kbd>
+        <span aria-hidden="true">·</span>
+        Jump with <kbd>Space</kbd>
+        <span aria-hidden="true">·</span>
+        Answer with <kbd>1</kbd>–<kbd>4</kbd> or tap a choice
       </p>
     </main>
-    <script src="games.js"></script>
+    <script src="games.js" defer></script>
   </body>
 </html>
